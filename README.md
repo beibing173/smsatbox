@@ -152,7 +152,7 @@ legacy/                旧架构存档（ESP32 / Android / 旧 Windows）
 ```
 型号     ML307A
 厂商     ML307A-DSLN-MTSH1S00
-IMEI     20209M0023561M112367
+IMEI     ***
 短信     ✓ 实测收发
 语音     ✓ 支持（取决于卡）
 eSIM     ✗ 需 eUICC 卡，本卡不支持
