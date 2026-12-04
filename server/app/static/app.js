@@ -1,4 +1,4 @@
-/* ==========================================================================
+﻿/* ==========================================================================
  * SMSATBOX · Web 管理端
  * 单文件前端：API 客户端 / 路由 / 实时 WebSocket / PWA
  * 全平台版本 v1.0.0 —— 所有请求均携带 X-Client-Version 头
@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "1.0.6";
+  const VERSION = "3.0.0";
   const API = "/api/v1";
   const LS_TOKEN = "smsatbox.token";
   const LS_USER = "smsatbox.user";
