@@ -197,4 +197,4 @@ dotnet run --project tests/SmsatBox.Test -c Release
 
 ## 许可证
 
-个人使用。模组驱动见 `temp.qudong/`（不入库）。
+个人使用。模组驱动见 `temp.qudong/`（不入库）。  MIT
