@@ -1,4 +1,4 @@
-# 统一换行符，避免 Windows 下脚本被改成 CRLF 后在 Linux Runner 上失败
+# 默认：文本文件自动检测，检出用 LF
 * text=auto eol=lf
 
 # Shell 脚本必须 LF
@@ -7,12 +7,38 @@
 # PowerShell 用 CRLF
 *.ps1 text eol=crlf
 
-# 二进制
+# 批处理用 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# ------------------------------------------------------------------
+# 驱动目录：完全不做换行转换，按二进制原样存储
+# INF 文件如果被改成 LF，数字签名会失效，驱动装不上
+# 用 -text -eol 彻底关掉处理
+# ------------------------------------------------------------------
+drivers/** -text -eol
+
+# ------------------------------------------------------------------
+# 二进制文件
+# ------------------------------------------------------------------
 *.png binary
 *.jpg binary
+*.jpeg binary
+*.gif binary
 *.ico binary
+*.pdf binary
+*.zip binary
+*.7z binary
+*.tar binary
+*.gz binary
 *.jks binary
 *.keystore binary
 *.bin binary
 *.apk binary
 *.exe binary
+*.dylib binary
+*.so binary
+*.inf binary
+*.cat binary
+*.sys binary
+
