@@ -1,218 +1,200 @@
 # SMSATBOX
 
-> 短信 / 未接来电 多卡提醒盒子 —— ESP32 硬件端 + 云端中转 + 三端客户端
-> 全局版本：**v1.0.0** · [已发布](https://github.com/beibing173/smsatbox/releases/tag/v1.0.0)
+> 直连 ML307A-DSLN 4G 模组的短信 / 未接来电管理工具
+> 不经过任何中转服务器，插上模组就能用
+
+**[下载最新版](https://github.com/beibing173/smsatbox/releases/latest)** ·
+**[使用说明](docs/使用说明.md)** ·
+**[架构规划](docs/ARCHITECTURE.md)**
 
 ---
 
-## 四大模块（全部完成）
+## 这是什么
 
-| 目录 | 内容 | 状态 |
+一个 Windows / Linux 程序，直接通过 AT 命令驱动 4G 模组，收发短信、记录未接来电。
+
+**和旧版的区别**：不再需要 ESP32 硬件，也不再依赖云端中转。电脑插上模组就能用。
+
+| | 旧版（v1.x） | 现在（v3.x） |
 | --- | --- | --- |
-| [`server/`](server/README.md) | 云端中转平台：FastAPI + SQLite + WebSocket + RBAC + OTA + PWA 管理端 | ✅ 已交付 |
-| [`esp32/`](esp32/README.md) | ESP32-S3(N16R8) 固件：双 ML307A 驱动、AP 配网、局域网 Web、双分区 OTA | ✅ 已交付 · 编译通过 |
-| [`android/`](android/README.md) | APK：底部导航、系统通知、验证码复制、GitHub 独立升级 | ✅ 已交付 · CI 打包 |
-| [`windows/`](windows/README.md) | EXE：托盘常驻、原生 Toast、GitHub 独立升级 | ✅ 已交付 · CI 打包 |
+| 硬件 | ESP32 + 模组 | **只要模组** |
+| 中转 | 必须部署云端 | **可选**，不配就是纯本地 |
+| 费用 | 要服务器 | **零** |
 
 ---
 
-## 立即使用
+## 四种用法
 
-**下载客户端**（v1.0.0）：
+| 形态 | 直连模组 | 界面 | 手机能看 | 适合 |
+| --- | --- | --- | --- | --- |
+| **Windows 端** | ✅ | 桌面窗口 | 可选开局域网 | 个人电脑 |
+| **Linux 端** | ✅ | Web 页面 | ✅ 默认开 | 小主机 / 树莓派 |
+| **Docker 服务端** | ❌ | Web 页面 | ✅ | 多设备汇总 |
+| **上报端** | ✅ | 无 | 靠中心 | 低配设备长挂 |
 
-| 平台 | 文件 | 说明 |
-| --- | --- | --- |
-| 📱 Android | [smsatbox-v1.0.0.apk](https://github.com/beibing173/smsatbox/releases/download/v1.0.0/smsatbox-v1.0.0.apk) | 5.1 MB |
-| 🖥️ Windows | [smsatbox-v1.0.0.exe](https://github.com/beibing173/smsatbox/releases/download/v1.0.0/smsatbox-v1.0.0.exe) | 69 MB 单文件 |
+---
 
-**启动服务端**（二选一）：
+## 快速开始
+
+### Windows
+
+下载 `smsatbox-windows-*.zip`，解压双击 `SMSATBOX.exe`。
+
+程序会自动识别模组并连接。看到「已连接」就可以用了。
+
+### Linux
 
 ```bash
-# 方式 A：直接拉 Docker Hub 上的现成镜像（推荐）
-docker pull beibing173/smsatbox-server:latest
+tar -xzf smsatbox-linux-*.tar.gz
+cd smsatbox-linux-*
+sudo usermod -aG dialout $USER    # 串口权限，重新登录生效
+./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 你的口令
+```
+
+手机同 WiFi 打开 `http://<本机IP>:8899`。
+
+### Docker（中心服务端）
+
+```bash
 docker run -d --name smsatbox-server --restart unless-stopped \
   -p 8080:8080 \
-  -e ADMIN_PASSWORD='换成你的强密码' \
+  -e ADMIN_PASSWORD='换成强密码' \
   -e SECRET_KEY="$(openssl rand -base64 48)" \
   -v smsatbox-data:/data \
   beibing173/smsatbox-server:latest
-
-# 方式 B：用 docker compose（自动拉镜像，配置集中管理）
-cd server
-cp .env.example .env       # 修改 ADMIN_PASSWORD / SECRET_KEY
-docker compose up -d
 ```
 
-浏览器打开 `http://<服务器IP>:8080`，默认 `admin / Admin@123456`。
+浏览器打开 `http://<服务器IP>:8080`，默认 `admin`。
 
-**镜像标签说明**：
+支持 `linux/amd64` 和 `linux/arm64`。
 
-| 标签 | 含义 |
+---
+
+## 功能
+
+| 功能 | 状态 |
 | --- | --- |
-| `latest` | 最新构建（跟随 main 分支） |
-| `1.0.0` | 精确版本 |
-| `1.0` | 主.次版本 |
-| `sha-fd312bc` | 对应 commit |
+| 中文短信收发 | ✅ 实测通过 |
+| 长短信自动分段拼接 | ✅ 实测通过 |
+| 未接来电判定 | ✅ 区分未接/已接/取消/拒接 |
+| 验证码自动提取 | ✅ 一点即复制 |
+| 四网识别 | ✅ 移动/联通/电信/广电 |
+| 通讯录与号码归属 | ✅ |
+| eSIM 检测 | ✅ 支持 eUICC 检测 |
+| 主题跟随系统 | ✅ 深浅色自动切换 |
+| 局域网访问 | ✅ 手机浏览器看短信 |
+| 多服务端上报 | ✅ 自建 / 涂鸦 / Webhook |
+| 发短信 | ✅ |
 
-拉最新版升级：
-```bash
-docker pull beibing173/smsatbox-server:latest
-docker compose up -d          # 或 docker restart smsatbox-server
+---
+
+## 项目结构
+
 ```
-
-不想用 Docker 也行：
-
-```bash
-cd server
-python -m venv .venv && .venv\Scripts\activate
-pip install -r requirements-dev.txt
-uvicorn app.main:app --port 8080
-pytest tests -q                                  # 15 项测试
-python scripts/smoke.py http://127.0.0.1:8080    # 46 项端到端冒烟
+src/
+  SmsatBox.Core/       跨平台核心库（AT 引擎、PDU 编解码、存储、上报）
+  SmsatBox.Ui/         Windows 桌面端（WPF）
+  SmsatBox.Daemon/     Linux / Docker 端（模组 + Web）
+  SmsatBox.Reporter/   上报端（只上报）
+  SmsatBox.Cli/        命令行工具
+server/                中心服务端（FastAPI，可选部署）
+docker/                Docker 镜像与 compose
+docs/                  文档
+tests/                 自动化测试
+legacy/                旧架构存档（ESP32 / Android / 旧 Windows）
 ```
 
 ---
 
-## 核心架构原则
+## 架构
 
-| 原则 | 落地 |
+```
+                    ┌─────────────────────────────┐
+                    │   中心服务端（可选）          │
+                    │   Docker · FastAPI          │
+                    └──────────┬──────────────────┘
+                               │
+              ┌────────────────┼────────────────┐
+              │                │                │
+      ┌───────▼──────┐ ┌───────▼──────┐ ┌──────▼───────┐
+      │ Windows 端   │ │  Linux 端    │ │   上报端      │
+      │ 直连模组     │ │  直连模组    │ │  直连模组     │
+      │ 桌面界面     │ │  Web 界面    │ │  只上报       │
+      │ 端口默认关   │ │  端口默认开  │ │  无端口       │
+      └──────────────┘ └──────────────┘ └──────────────┘
+                              ↑
+                        ML307A 模组
+```
+
+**中心服务端是完全可选的。** 不配置就是纯本地工具，一个字节都不往外发。
+
+---
+
+## 技术栈
+
+| 部分 | 技术 |
 | --- | --- |
-| **边缘极简** | ESP32 只存 WiFi / 云端地址 / Device_Token 三项。**零**用户密码、成员列表、权限逻辑 |
-| **鉴权隔离** | 设备仅凭唯一 `Device_Token` 验明身份；用户、权限、卡槽可见性全部由 Server 数据库裁决 |
-| **双轨服务** | ESP32 既是局域网 Web 服务器（本地调试），又是公网平台客户端（数据回传） |
+| 核心库 | C# / .NET 8（跨平台，不依赖 Windows API） |
+| Windows 端 | WPF |
+| Linux / Docker 端 | .NET 8 控制台 + 内置 HTTP 服务 |
+| 中心服务端 | Python / FastAPI + SQLite |
+
+选 C# 的原因：AT 引擎、PDU 编解码这些踩过坑的逻辑，三端可以完全复用同一份代码。
 
 ---
 
-## 两条互相隔离的发布维度
+## 硬件
 
-### 维度一：外部用户端（APK & EXE）→ GitHub Release
+**ML307A-DSLN**（中国移动物联模组），USB 转串口。
 
-`.github/workflows/release-build.yml`
-
-```
-prepare  → 读 VERSION，判断 Release 已存在否（create / overwrite）
-build-apk→ ubuntu-latest + JDK17 + Android SDK，动态生成签名 → assembleRelease
-build-exe→ windows-latest + .NET 8 → 单文件自包含 EXE
-release  → 汇总产物 + SHA256 → 新建或覆盖 GitHub Release
-```
-
-- 客户端**直连 GitHub Release API** 检查更新，**绝不经过 Server 中转**
-- 同版本 Tag → 覆盖附件；不同版本 → 新建 Release
-
-### 维度二：底层协同（ESP32 & Server）→ Docker Hub + OTA
-
-`.github/workflows/docker-build.yml`
+已验证：
 
 ```
-test  → pytest 门禁
-build → Buildx 多架构(amd64+arm64) → beibing173/smsatbox-server
-smoke → 拉起镜像真跑，健康检查 + 版本比对 + 登录冒烟
+型号     ML307A
+厂商     ML307A-DSLN-MTSH1S00
+IMEI     20209M0023561M112367
+短信     ✓ 实测收发
+语音     ✓ 支持（取决于卡）
+eSIM     ✗ 需 eUICC 卡，本卡不支持
+STK      ✗ 固件不开放 AT 接口
 ```
 
-- **ESP32 固件不参与 GitHub Release**
-- Server → ESP32：上传 `.bin` → 下发 → 静默下载 → **MD5 校验** → 双分区切换
-- ESP32 → Server：请求拉取最新镜像并重启（默认关闭的安全开关）
+其他 AT 兼容模组大概率能用，但没实测过。
 
 ---
 
-## 版本号管理（分平台独立）
-
-**三个平台各自一套版本号**，互不强制一致：
-
-```
-versions/server.txt    → 1.0.0   服务端 / 固件
-versions/android.txt   → 1.0.0   APK
-versions/windows.txt   → 1.0.0   EXE
-```
+## 开发
 
 ```bash
-./scripts/version.sh all              # 查看三端版本 + 快照号
-./scripts/version.sh android name     # 1.0.0
-./scripts/version.sh android code     # 10000
-./scripts/version.sh windows name     # 1.0.0
-./scripts/version.sh sync             # 写进各端源码
-./scripts/version.sh snapshot         # 2026.11.02-r1（Release tag）
+# 构建
+dotnet build -c Release
+
+# 跑测试（不需要硬件）
+dotnet run --project tests/SmsatBox.Test -c Release -- --no-hw
+
+# 连硬件跑
+dotnet run --project tests/SmsatBox.Test -c Release
 ```
-
-### 一个 Release 承载两端，但各端独立升级
-
-Release 的 **tag 是日期快照号**（`v2026.11.02-r1`），只作归档标识，**不代表任何一端的版本**。
-
-真正的平台版本写在**附件文件名**里：
-
-```
-smsatbox-android-1.2.0.apk
-smsatbox-windows-1.0.5.exe
-```
-
-客户端升级时只解析**自己那个附件**的版本：
-
-| 客户端 | 只认这个文件名 | 用它比对 |
-| --- | --- | --- |
-| Android | `smsatbox-android-*.apk` | 与本机 `versionName` 比 |
-| Windows | `smsatbox-windows-*.exe` | 与本机 `AppInfo.Version` 比 |
-
-所以 Android 发 `1.2.0` 时，Windows 端（`1.0.5`）**不会**被误触发升级，反之亦然。
-两端可以同一天发版共用一个 Release，也可以只发其中一端。
-
-> ESP32 固件版本跟随 Server，走 Docker Hub + OTA 通道，不进 GitHub Release。
-
----
-
-## 代码规模
-
-| 模块 | 文件 | 行数 |
-| --- | --- | --- |
-| Python（服务端） | 27 | 3,227 |
-| C#（Windows） | 22 | 2,980 |
-| C++（ESP32） | 19 | 2,093 |
-| HTML/CSS/JS（Web 管理端） | 4 | 1,858 |
-| Kotlin（Android） | 14 | 1,324 |
-| XAML（Windows 界面） | 7 | 1,077 |
-| XML（Android 布局） | 29 | 1,206 |
-| **合计** | **122** | **13,765** |
-
----
-
-## 验证记录
-
-| 项目 | 结果 |
-| --- | --- |
-| 服务端 pytest | 15 passed |
-| 服务端端到端冒烟 | 46 项全通过 |
-| ESP32 固件编译 | ✅ Flash 23.4% / RAM 17.3% |
-| ESP32 ↔ Server 协议 | 36 项全通过 |
-| Android release 构建 | ✅ CI 产包 |
-| Windows EXE 构建 | ✅ CI 产包 |
-| GitHub Release | [v2026.11.02-r1 已发布](https://github.com/beibing173/smsatbox/releases/tag/v2026.11.02-r1) |
-| 分平台版本解析 | ✅ 两端各读自己附件，互不干扰 |
-| APK 签名校验 | SHA-256 `24bcd123…` |
-| Release 产物 SHA256 | 与 SHA256SUMS.txt 一致 |
-
----
-
-## 主题（三端统一）
-
-**默认全部跟随系统**，可手动切换，选择记忆到本地。
-
-| 端 | 默认 | 切换入口 |
-| --- | --- | --- |
-| Web | 跟随系统（`prefers-color-scheme`） | 侧栏底部 / 顶栏图标 / 设置页三选一 |
-| Android | 跟随系统（`AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM`） | 设置页三档单选 |
-| Windows | 跟随系统（读注册表，**只读不写**） | 登录窗按钮 / 设置页三档开关 |
-
-> 三端都**不会修改操作系统的外观设置**。Windows 端早期版本曾写入
-> `HKCU\...\Themes\Personalize\AppsUseLightTheme`，该行为已彻底移除。
 
 ---
 
 ## 已知限制
 
-- **ESP32 未实机联调**：AT 驱动、短信解析、OTA 逻辑已编译通过，协议经 36 项离线验证；
-  但 4G 数据链路（PPP 拨号/模组 TCP 栈）需实机调通。
-- **docker-build 需配置 Secrets**：需在仓库 Settings → Secrets 添加
-  `DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN` 才能推送镜像。
-- **APK 签名**：CI 每次动态生成密钥（无泄漏风险），代价是覆盖安装需先卸载。
-  长期发布建议改用固定 keystore。
-- **旧命名兼容**：升级逻辑仍能识别旧的 `smsatbox-v1.0.0.apk` / `.exe`，
-  但新构建一律用带平台的新命名。
+- **STK 用不了**：ML307A 的 AT 固件不开放 STK 接口，18 条指令实测全部返回 ERROR，官方手册也无相关章节。这是模组限制，不是软件问题。
+- **eSIM 需要 eUICC 卡**：普通 USIM 卡没有 ISD-R 应用，读不到。换 eSIM 卡可用。
+- **涂鸦云对接受限**：涂鸦的「自定义功能不支持第三方云对接」，短信盒子属于非标准品类，只能自定义功能，所以云 API 上报走不通。用自建服务端或 Webhook 代替。
+- **多设备未实测**：只有一块模组，多设备场景代码支持但没实机验证。
+
+---
+
+## 旧版本
+
+`legacy/` 目录存放旧架构代码（ESP32 硬件端 + Android + 旧 Windows 客户端），仅作存档，不再维护。
+
+如果你需要旧版，可以从 [Releases](https://github.com/beibing173/smsatbox/releases) 下载历史版本。
+
+---
+
+## 许可证
+
+个人使用。模组驱动见 `temp.qudong/`（不入库）。
