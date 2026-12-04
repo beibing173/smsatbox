@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -330,6 +330,123 @@ public sealed partial class MainWindow
             : Visibility.Collapsed;
 
         UpdateServerEditorFields();
+    }
+
+    // ------------------------------------------------------------------ 局域网访问
+
+    /// <summary>回填 Web 设置到界面。</summary>
+    private void LoadWebSettings()
+    {
+        var svc = Svc;
+        if (svc is null) return;
+
+        ChkWebEnabled.IsChecked = svc.Settings.WebEnabled;
+        TxtWebCode.Text = svc.Settings.WebAccessCode;
+        TxtWebPort.Text = svc.Settings.WebPort.ToString();
+
+        WebSettingsPanel.Visibility = svc.Settings.WebEnabled
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        RefreshWebStatus();
+    }
+
+    private void ChkWebEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+
+        WebSettingsPanel.Visibility = ChkWebEnabled.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void BtnSaveWeb_Click(object sender, RoutedEventArgs e)
+    {
+        var svc = Svc;
+        if (svc is null) return;
+
+        // 端口校验
+        if (!int.TryParse(TxtWebPort.Text.Trim(), out var port) ||
+            port < 1024 || port > 65535)
+        {
+            WebStatusText.Text = "端口要填 1024 到 65535 之间的数字";
+            return;
+        }
+
+        svc.Settings.WebPort = port;
+        svc.Settings.WebAccessCode = TxtWebCode.Text.Trim();
+
+        // 先停再启，保证改端口生效
+        svc.StopWeb();
+
+        if (ChkWebEnabled.IsChecked == true)
+        {
+            if (svc.StartWeb(out var err))
+            {
+                WebStatusText.Text = "✓ 已启动";
+            }
+            else
+            {
+                WebStatusText.Text = "✗ 启动失败：" + err;
+                ChkWebEnabled.IsChecked = false;
+            }
+        }
+        else
+        {
+            WebStatusText.Text = "已关闭";
+        }
+
+        RefreshWebStatus();
+        SetStatus("局域网访问设置已保存");
+    }
+
+    private void BtnOpenWeb_Click(object sender, RoutedEventArgs e)
+    {
+        var svc = Svc;
+        if (svc is null) return;
+
+        var url = svc.WebUrl;
+        if (string.IsNullOrEmpty(url))
+        {
+            WebStatusText.Text = "服务没在运行，先点「保存并重启服务」";
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            WebStatusText.Text = "打开失败：" + ex.Message;
+        }
+    }
+
+    /// <summary>刷新 Web 状态显示。</summary>
+    private void RefreshWebStatus()
+    {
+        var svc = Svc;
+        if (svc is null) return;
+
+        if (svc.IsWebRunning)
+        {
+            var url = svc.WebUrl ?? "";
+
+            WebStatusText.Text = string.IsNullOrEmpty(svc.Settings.WebAccessCode)
+                ? "⚠ 运行中，但没设访问口令 —— 同网段的人都能看"
+                : "✓ 运行中";
+
+            WebUrlText.Text = $"手机扫码或输入：{url}";
+        }
+        else
+        {
+            WebStatusText.Text = "未运行";
+            WebUrlText.Text = "";
+        }
     }
 
     /// <summary>把界面的下拉索引转成涂鸦区域枚举。</summary>

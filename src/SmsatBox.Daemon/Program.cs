@@ -21,7 +21,6 @@ namespace SmsatBox.Daemon;
 internal static class Program
 {
     private static SmsatBoxService? _svc;
-    private static WebServer? _web;
     private static DaemonConfig _cfg = new();
     private static readonly CancellationTokenSource Shutdown = new();
 
@@ -91,6 +90,12 @@ internal static class Program
         settings.MinRingSeconds = _cfg.MinRingSeconds;
         settings.StatusHeartbeatSeconds = _cfg.HeartbeatSeconds;
 
+        // Web 配置交给 service 统一管理，Daemon 和 Windows 端共用一套逻辑
+        settings.WebEnabled = _cfg.WebEnabled;
+        settings.WebPort = _cfg.WebPort;
+        settings.WebBind = _cfg.WebBind;
+        settings.WebAccessCode = _cfg.WebAccessCode;
+
         _svc = new SmsatBoxService(settings);
 
         // ---- 2. Web 服务 ----
@@ -135,103 +140,28 @@ internal static class Program
     /// <summary>启动内置 Web 服务。</summary>
     private static void StartWeb()
     {
-        var webCfg = new WebServerConfig
+        if (_svc is null) return;
+
+        if (!_svc.StartWeb(out var err))
         {
-            Enabled = true,
-            Port = _cfg.WebPort,
-            BindAddress = _cfg.WebBind,
-            AccessCode = _cfg.WebAccessCode,
-            SessionMinutes = 720
-        };
-
-        _web = new WebServer(webCfg, BuildProvider);
-        _web.Log += msg => Log.Debug("[Web] " + msg);
-
-        if (_web.Start())
-        {
-            var url = _web.Url;
-
-            if (string.IsNullOrEmpty(_cfg.WebAccessCode))
-            {
-                Log.Warn("Web 已启动但未设访问口令，局域网内任何人都能访问！");
-                Log.Warn("建议在配置里设置 WebAccessCode");
-            }
-
-            Log.Info($"Web 服务：{url}");
-            Log.Info($"  手机访问：{url}");
+            Log.Error("Web 服务启动失败：" + err);
+            return;
         }
-        else
+
+        var url = _svc.WebUrl ?? "";
+
+        if (string.IsNullOrEmpty(_cfg.WebAccessCode))
         {
-            Log.Error("Web 服务启动失败");
+            Log.Warn("Web 已启动但未设访问口令，局域网内任何人都能访问！");
+            Log.Warn("建议设置环境变量 SMSATBOX_WEB_CODE 或配置里的 WebAccessCode");
         }
-    }
 
-    /// <summary>给 Web 提供数据。</summary>
-    private static WebDataProvider BuildProvider()
-    {
-        var svc = _svc;
-        if (svc is null) return new WebDataProvider();
-
-        var snap = svc.Snapshot;
-        var stats = svc.GetStats();
-
-        return new WebDataProvider
-        {
-            DeviceName = _cfg.DeviceName,
-            Model = snap?.Model,
-            Carrier = snap?.Carrier,
-            SignalDbm = snap?.Signal.Dbm ?? 99,
-            Online = svc.IsOnline,
-            VoiceAvailable = snap?.CanMakeVoiceCall ?? false,
-
-            TotalMessages = stats.Total,
-            UnreadMessages = stats.Unread,
-            MissedCalls = stats.MissedCall,
-
-            GetMessages = (limit, missedOnly, unreadOnly) =>
-            {
-                var list = missedOnly
-                    ? svc.GetCalls(limit, missedOnly: true)
-                    : svc.GetMessages(limit);
-
-                return list
-                    .Where(m => !unreadOnly || !m.IsRead)
-                    .Select(m => new Core.Web.WebMessage
-                    {
-                        Id = m.Id,
-                        Kind = m.Kind switch
-                        {
-                            MessageKind.Sms => "sms",
-                            MessageKind.Call => "call",
-                            _ => "system"
-                        },
-                        Number = m.Number,
-                        Contact = m.ContactName,
-                        Carrier = m.CarrierBrand,
-                        Content = m.Content,
-                        Code = m.Code,
-                        Outcome = m.CallOutcome,
-                        RingSeconds = m.RingSeconds,
-                        At = m.OccurredAt.ToString("O"),
-                        IsRead = m.IsRead
-                    })
-                    .ToList();
-            },
-
-            MarkRead = id => svc.MarkRead(id),
-            MarkAllRead = () => svc.MarkAllRead(),
-
-            SendSms = (number, content) =>
-            {
-                var ok = svc.SendSms(number, content, out var err);
-                return (ok, err);
-            }
-        };
+        Log.Info($"Web 服务：{url}");
+        Log.Info($"  手机访问：{url}");
     }
 
     private static void Cleanup()
     {
-        try { _web?.Dispose(); } catch { }
         try { _svc?.Dispose(); } catch { }
         Log.Info("已停止");
     }

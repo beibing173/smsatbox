@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using SmsatBox.Core.Call;
 using SmsatBox.Core.Contacts;
@@ -68,6 +68,34 @@ public sealed class AppSettings
     /// <summary>是否开机自动重连。</summary>
     public bool AutoReconnect { get; set; } = true;
 
+    // ------------------------------------------------------------------ 内置 Web 服务
+
+    /// <summary>
+    /// 是否启用内置 Web 服务（手机在局域网访问）。
+    ///
+    /// Windows 端默认关闭 —— 桌面工具没必要对外开端口，
+    /// 用户确实需要时在设置里手动开。
+    /// Linux / Docker 端默认开启。
+    /// </summary>
+    public bool WebEnabled { get; set; }
+
+    /// <summary>Web 监听端口。</summary>
+    public int WebPort { get; set; } = 8899;
+
+    /// <summary>监听地址：0.0.0.0 = 局域网可访问，127.0.0.1 = 仅本机。</summary>
+    public string WebBind { get; set; } = "0.0.0.0";
+
+    /// <summary>
+    /// Web 访问口令。
+    /// 开启 Web 服务时强烈建议设置，否则同网段任何人都能看你的短信。
+    /// </summary>
+    public string WebAccessCode { get; set; } = "";
+
+    /// <summary>
+    /// 会话有效期（分钟）。
+    /// </summary>
+    public int WebSessionMinutes { get; set; } = 720;
+
     /// <summary>
     /// 主题模式（存在 Core 里，界面层直接复用）。
     /// 默认跟随系统，用户换系统主题时程序自动跟着变。
@@ -94,6 +122,7 @@ public sealed class SmsatBoxService : IDisposable
     private readonly ContactBook _contacts = new();
     private readonly UplinkDispatcher _uplinks = new();
     private readonly Server.ServerHub _serverHub = new();
+    private Web.WebServer? _web;
     private Timer? _statusTimer;
     private readonly CallStateMachine _calls;
 
@@ -761,11 +790,129 @@ public sealed class SmsatBoxService : IDisposable
 
         try { SaveSettings(); } catch { /* 退出时保存失败不阻塞 */ }
 
+        try { _web?.Dispose(); } catch { }
         _reconnectTimer?.Dispose();
         _modem?.Dispose();
         _uplinks.Dispose();
         _serverHub.Dispose();
         _store.Dispose();
+    }
+
+    // ------------------------------------------------------------------ 内置 Web 服务
+
+    /// <summary>Web 服务是否在运行。</summary>
+    public bool IsWebRunning => _web?.IsRunning ?? false;
+
+    /// <summary>Web 服务访问地址（未运行时为 null）。</summary>
+    public string? WebUrl => IsWebRunning ? _web?.Url : null;
+
+    /// <summary>
+    /// 启动内置 Web 服务。
+    ///
+    /// Windows 端由用户在设置里手动开启；
+    /// Linux / Docker 端启动时自动开。
+    /// </summary>
+    /// <param name="error">失败时的原因。</param>
+    public bool StartWeb(out string? error)
+    {
+        error = null;
+
+        if (IsWebRunning) return true;
+
+        var cfg = new Web.WebServerConfig
+        {
+            Enabled = true,
+            Port = _settings.WebPort,
+            BindAddress = string.IsNullOrWhiteSpace(_settings.WebBind)
+                ? "0.0.0.0"
+                : _settings.WebBind,
+            AccessCode = _settings.WebAccessCode,
+            SessionMinutes = _settings.WebSessionMinutes
+        };
+
+        _web = new Web.WebServer(cfg, BuildWebProvider);
+        _web.Log += msg => StatusText?.Invoke("[Web] " + msg);
+
+        if (!_web.Start())
+        {
+            error = $"端口 {_settings.WebPort} 绑定失败（可能被占用）";
+            _web = null;
+            return false;
+        }
+
+        _settings.WebEnabled = true;
+        SaveSettings();
+
+        return true;
+    }
+
+    /// <summary>停止 Web 服务。</summary>
+    public void StopWeb()
+    {
+        try { _web?.Dispose(); } catch { }
+        _web = null;
+
+        _settings.WebEnabled = false;
+        SaveSettings();
+    }
+
+    /// <summary>给 Web 层提供数据。</summary>
+    private Web.WebDataProvider BuildWebProvider()
+    {
+        var snap = _modem?.Snapshot;
+        var stats = _store.Stats();
+
+        return new Web.WebDataProvider
+        {
+            DeviceName = _settings.DeviceName,
+            Model = snap?.Model,
+            Carrier = snap?.Carrier,
+            SignalDbm = snap?.Signal.Dbm ?? 99,
+            Online = _modem?.IsReady ?? false,
+            VoiceAvailable = snap?.CanMakeVoiceCall ?? false,
+
+            TotalMessages = stats.Total,
+            UnreadMessages = stats.Unread,
+            MissedCalls = stats.MissedCall,
+
+            GetMessages = (limit, missedOnly, unreadOnly) =>
+            {
+                var list = missedOnly
+                    ? _store.QueryCalls(limit, missedOnly: true)
+                    : _store.Query(limit);
+
+                return list
+                    .Where(m => !unreadOnly || !m.IsRead)
+                    .Select(m => new Web.WebMessage
+                    {
+                        Id = m.Id,
+                        Kind = m.Kind switch
+                        {
+                            MessageKind.Sms => "sms",
+                            MessageKind.Call => "call",
+                            _ => "system"
+                        },
+                        Number = m.Number,
+                        Contact = m.ContactName,
+                        Carrier = m.CarrierBrand,
+                        Content = m.Content,
+                        Code = m.Code,
+                        Outcome = m.CallOutcome,
+                        RingSeconds = m.RingSeconds,
+                        At = m.OccurredAt.ToString("O"),
+                        IsRead = m.IsRead
+                    })
+                    .ToList();
+            },
+
+            MarkRead = id => _store.MarkRead(id),
+            MarkAllRead = () => _store.MarkAllRead(),
+            SendSms = (number, content) =>
+            {
+                var ok = SendSms(number, content, out var err);
+                return (ok, err);
+            }
+        };
     }
 
     // ------------------------------------------------------------------ 配置持久化

@@ -87,6 +87,9 @@ public partial class MainWindow : Window
         // 服务端列表
         RenderServerList();
 
+        // 局域网访问设置
+        LoadWebSettings();
+
         // 服务端状态变化时刷新界面
         svc.ServerHub.StateChanged += _ => Dispatcher.Invoke(() =>
         {

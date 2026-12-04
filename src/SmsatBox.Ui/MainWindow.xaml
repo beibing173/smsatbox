@@ -470,6 +470,54 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- 局域网访问（Web 服务） -->
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="局域网访问" Style="{StaticResource H2}"
+                                           Margin="0,0,0,4" />
+                                <TextBlock Text="开启后，同一 WiFi 下的手机可以用浏览器查看短信和未接来电"
+                                           Style="{StaticResource Dim}" Margin="0,0,0,12"
+                                           TextWrapping="Wrap" />
+
+                                <CheckBox x:Name="ChkWebEnabled" Content="启用局域网访问"
+                                          Foreground="{DynamicResource TextBrush}"
+                                          Checked="ChkWebEnabled_Changed"
+                                          Unchecked="ChkWebEnabled_Changed" />
+
+                                <StackPanel x:Name="WebSettingsPanel" Margin="0,12,0,0"
+                                            Visibility="Collapsed">
+                                    <TextBlock Text="访问口令（强烈建议设置）"
+                                               Style="{StaticResource Dim}" />
+                                    <TextBlock Text="不设的话，同网段任何人都能看到你的短信"
+                                               Style="{StaticResource Dim}" FontSize="11"
+                                               Margin="0,3,0,0" />
+                                    <TextBox x:Name="TxtWebCode" Style="{StaticResource Input}"
+                                             Margin="0,6,0,10" />
+
+                                    <TextBlock Text="端口" Style="{StaticResource Dim}" />
+                                    <TextBox x:Name="TxtWebPort" Style="{StaticResource Input}"
+                                             Margin="0,6,0,10" Text="8899" />
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="保存并重启服务"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Click="BtnSaveWeb_Click" />
+                                        <Button Content="在浏览器打开"
+                                                Style="{StaticResource GhostButton}"
+                                                Margin="8,0,0,0"
+                                                Click="BtnOpenWeb_Click" />
+                                    </StackPanel>
+
+                                    <TextBlock x:Name="WebStatusText" Style="{StaticResource Dim}"
+                                               Margin="0,10,0,0" TextWrapping="Wrap" />
+
+                                    <TextBlock x:Name="WebUrlText" Style="{StaticResource Dim}"
+                                               Margin="0,6,0,0" TextWrapping="Wrap"
+                                               FontFamily="Consolas" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="数据" Style="{StaticResource H2}"
