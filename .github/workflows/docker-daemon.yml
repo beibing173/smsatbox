@@ -1,0 +1,119 @@
+# ==============================================================================
+#  SMSATBOX Daemon —— 多架构镜像构建
+#  ------------------------------------------------------------------------------
+#  触发：
+#    · push 到 main
+#    · push tag   v*        （如 v3.0.0）
+#    · 手动触发
+#
+#  产物：Docker Hub  beibing173/smsatbox-daemon
+#  架构：linux/amd64 + linux/arm64
+#
+#  注意：与 server 镜像用不同的仓库名，避免互相覆盖
+# ==============================================================================
+name: docker-daemon
+
+concurrency:
+  group: docker-daemon-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+    paths:
+      - "src/**"
+      - "docker/**"
+      - ".github/workflows/docker-daemon.yml"
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: "是否推送到 Docker Hub"
+        type: boolean
+        default: true
+
+env:
+  IMAGE_NAME: beibing173/smsatbox-daemon
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) 先跑测试，不过不构建
+  # ---------------------------------------------------------------------------
+  test:
+    name: 测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: 还原
+        run: dotnet restore tests/SmsatBox.Test/SmsatBox.Test.csproj
+
+      - name: 构建
+        run: dotnet build tests/SmsatBox.Test/SmsatBox.Test.csproj -c Release --no-restore
+
+      - name: 跑测试（跳过硬件）
+        run: dotnet run --project tests/SmsatBox.Test -c Release --no-build -- --no-hw
+
+  # ---------------------------------------------------------------------------
+  # 2) 构建多架构镜像
+  # ---------------------------------------------------------------------------
+  build:
+    name: 构建镜像
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 设置 QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: 设置 Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: 生成标签
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,prefix=sha-,format=short
+
+      - name: 构建并推送
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.daemon
+          platforms: ${{ env.PLATFORMS }}
+          push: ${{ github.event_name != 'pull_request' && (github.event.inputs.push_image != 'false') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 汇总
+        run: |
+          echo "## Daemon 镜像构建完成" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| 项目 | 值 |" >> $GITHUB_STEP_SUMMARY
+          echo "| --- | --- |" >> $GITHUB_STEP_SUMMARY
+          echo "| 镜像 | \`${{ env.IMAGE_NAME }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| 架构 | \`${{ env.PLATFORMS }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| 标签 | \`${{ steps.meta.outputs.tags }}\` |" >> $GITHUB_STEP_SUMMARY

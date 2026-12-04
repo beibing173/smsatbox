@@ -1,0 +1,75 @@
+# ==============================================================================
+#  SMSATBOX Daemon —— Docker Compose
+#  ------------------------------------------------------------------------------
+#  用法：
+#    1. 复制 .env.example 为 .env 并改配置
+#    2. docker compose -f docker/docker-compose.daemon.yml up -d
+#
+#  前置条件：
+#    · 宿主机已插好 ML307A 模组，能 ls /dev/ttyUSB* 看到设备
+#    · 当前用户在 dialout 组（或容器加 privileged）
+# ==============================================================================
+
+services:
+  smsatbox:
+    image: ${DAEMON_IMAGE:-beibing173/smsatbox-daemon:latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.daemon
+    container_name: smsatbox
+    restart: unless-stopped
+
+    # ---- 串口映射 ----
+    # 用 device 直接映射比 privileged 安全。
+    # 不同设备路径不同，用 .env 里的 SERIAL_DEVICE 指定。
+    devices:
+      - ${SERIAL_DEVICE:-/dev/ttyUSB0}:${SERIAL_DEVICE:-/dev/ttyUSB0}
+
+    # 某些 USB 转串口设备需要这个（CH343 / CP210x）
+    group_add:
+      - dialout
+
+    ports:
+      - "${WEB_PORT:-8899}:8899"
+
+    volumes:
+      # 数据持久化：SQLite 存这里
+      - smsatbox-data:/data
+
+    environment:
+      # ---- 设备 ----
+      SMSATBOX_DEVICE_NAME: ${DEVICE_NAME:-SMSATBOX}
+      SMSATBOX_SERIAL_PORT: ${SERIAL_DEVICE:-/dev/ttyUSB0}
+      SMSATBOX_BAUD_RATE: ${BAUD_RATE:-115200}
+
+      # ---- Web ----
+      SMSATBOX_WEB_ENABLED: "1"
+      SMSATBOX_WEB_PORT: "8899"
+      SMSATBOX_WEB_BIND: "0.0.0.0"
+      SMSATBOX_WEB_CODE: ${WEB_CODE:-}
+
+      # ---- 上报中心（可选，留空则只用本地）----
+      SMSATBOX_SERVER_URL: ${SERVER_URL:-}
+      SMSATBOX_DEVICE_TOKEN: ${DEVICE_TOKEN:-}
+
+      # ---- 行为 ----
+      SMSATBOX_HEARTBEAT: ${HEARTBEAT:-300}
+      SMSATBOX_LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: ${TZ:-Asia/Shanghai}
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8899/api/status || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  smsatbox-data:
+    driver: local

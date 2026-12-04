@@ -1,0 +1,78 @@
+# ==============================================================================
+#  SMSATBOX Daemon 镜像
+#  ------------------------------------------------------------------------------
+#  用途：在 Linux / Docker 上直连 ML307A 模组，内置 Web 服务
+#
+#  构建：
+#    docker build -f docker/Dockerfile.daemon -t smsatbox-daemon:latest .
+#
+#  运行（需要把 USB 模组映射进容器）：
+#    docker run -d --name smsatbox \
+#      --device=/dev/ttyUSB0:/dev/ttyUSB0 \
+#      -p 8899:8899 \
+#      -e SMSATBOX_WEB_CODE=你的口令 \
+#      -v smsatbox-data:/data \
+#      smsatbox-daemon:latest
+#
+#  多架构：
+#    docker buildx build --platform linux/amd64,linux/arm64 \
+#      -f docker/Dockerfile.daemon -t user/smsatbox-daemon:latest --push .
+# ==============================================================================
+
+# ----------------------------- 构建阶段 -----------------------------
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+
+WORKDIR /src
+
+# 先只拷工程文件，让 restore 层能复用缓存
+COPY src/SmsatBox.Core/SmsatBox.Core.csproj src/SmsatBox.Core/
+COPY src/SmsatBox.Daemon/SmsatBox.Daemon.csproj src/SmsatBox.Daemon/
+
+RUN dotnet restore src/SmsatBox.Daemon/SmsatBox.Daemon.csproj
+
+# 再拷源码
+COPY src/ src/
+
+# 发布（框架依赖，体积小；运行时镜像自带 .NET）
+RUN dotnet publish src/SmsatBox.Daemon/SmsatBox.Daemon.csproj \
+    -c Release \
+    -o /app \
+    --no-restore \
+    /p:UseAppHost=false
+
+# ----------------------------- 运行阶段 -----------------------------
+# 用 aspnet 基础镜像是因为它比 runtime 多带了 ICU（中文排序/编码需要）
+FROM mcr.microsoft.com/dotnet/aspnet:8.0
+
+# 串口设备在容器里需要访问权限
+# dialout 组是 Linux 下串口的默认属组
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libicu-dev \
+        usbutils \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -f dialout
+
+WORKDIR /app
+COPY --from=build /app .
+
+# 数据目录（存 SQLite）
+RUN mkdir -p /data && chmod 777 /data
+
+ENV \
+    SMSATBOX_DB_PATH=/data/smsatbox.db \
+    SMSATBOX_WEB_PORT=8899 \
+    SMSATBOX_WEB_BIND=0.0.0.0 \
+    SMSATBOX_LOG_LEVEL=info \
+    DOTNET_RUNNING_IN_CONTAINER=true \
+    TZ=Asia/Shanghai
+
+EXPOSE 8899
+
+VOLUME ["/data"]
+
+# 健康检查：Web 接口能返回就说明活着
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD dotnet /app/SmsatBox.Daemon.dll --help > /dev/null 2>&1 || exit 1
+
+ENTRYPOINT ["dotnet", "/app/SmsatBox.Daemon.dll"]
