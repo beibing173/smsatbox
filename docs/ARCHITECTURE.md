@@ -70,12 +70,36 @@ B 和 C 用**同一份代码**，区别只是跑在宿主机还是容器里。
 
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
-| **M1** | Docker 服务端双架构构建 | ✅ **已完成**（CI 已配 amd64+arm64） |
-| **M2** | Linux 能直连模组 | ⏸ 待技术栈确认 |
-| **M3** | Daemon 内置 Web 服务（默认开） | ⏸ 待技术栈确认 |
-| **M4** | Windows 加上报开关 + 端口开关 | ⏸ 待技术栈确认 |
-| **M5** | Daemon 打成 Docker 镜像 | ⏸ 依赖 M2/M3 |
-| **M6** | 上报端轻量程序 | ⏸ 依赖 M2 |
+| **M1** | Docker 服务端双架构构建 | ✅ CI 已配 amd64+arm64 |
+| **M2** | Linux 能直连模组 | ✅ SmsatBox.Daemon |
+| **M3** | Daemon 内置 Web 服务（默认开） | ✅ 实测通过 |
+| **M4** | Windows 加上报开关 + 端口开关 | ✅ 设置页已加 |
+| **M5** | Daemon 打成 Docker 镜像 | ✅ Dockerfile + CI |
+| **M6** | 上报端轻量程序 | ✅ SmsatBox.Reporter |
+
+### 交付物清单
+
+| 项目 | 路径 | 说明 |
+| --- | --- | --- |
+| 核心库 | `src/SmsatBox.Core/` | 跨平台，AT/PDU/存储/Web/服务端连接 |
+| Windows 客户端 | `src/SmsatBox.Ui/` | WPF，六页界面 |
+| Daemon | `src/SmsatBox.Daemon/` | Linux/Docker 端，模组 + Web |
+| 上报端 | `src/SmsatBox.Reporter/` | 只上报，最小部署 |
+| CLI | `src/SmsatBox.Cli/` | 命令行工具 |
+| 中心服务端 | `server/` | FastAPI，Docker 部署 |
+| Docker | `docker/` | Daemon 镜像与 compose |
+| CI | `.github/workflows/` | 镜像构建、客户端发布 |
+
+### 实测验证记录
+
+| 项目 | 结果 |
+| --- | --- |
+| Daemon 连模组 | ✅ COM3 / ML307A / 中国联通 |
+| Daemon Web API | ✅ HTTP 200，返回正确设备状态 |
+| 手机访问地址 | ✅ `http://192.168.3.74:8899` |
+| Reporter 连模组 | ✅ 就绪，上报目标已配置 |
+| Linux 发布 | ✅ 约 2MB，原生库正确产出 |
+| Docker 构建 | ⚠ 本机无 Docker，由 CI 验证 |
 
 ## 五、接口契约（已定，与技术栈无关）
 
