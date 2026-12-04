@@ -199,5 +199,5 @@ dotnet run --project tests/SmsatBox.Test -c Release
 
 [MIT](LICENSE)
 
-`drivers/` 目录下的模组驱动和官方文档由中移物联网提供，版权归其所有，
-不适用 MIT 许可，仅作硬件驱动用途分发。
+`drivers/` 下的模组驱动与官方文档版权归中移物联网所有，不适用 MIT 许可。
+详见 [THIRD-PARTY.md](THIRD-PARTY.md)。
