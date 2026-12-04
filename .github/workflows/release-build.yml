@@ -298,15 +298,31 @@ jobs:
           echo "密钥已恢复：$SIZE 字节"
           echo "signed=true" >> $GITHUB_OUTPUT
 
+      - name: 准备 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 缓存 Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('legacy/android/**/*.gradle*') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: 构建 APK
+        working-directory: legacy/android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          cd legacy/android
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          # 仓库里没有 gradlew（包装器不入库），直接下载 Gradle 二进制
+          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip -O /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          export PATH="/opt/gradle-8.9/bin:$PATH"
+
+          gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: 重命名
         run: |
@@ -318,6 +334,11 @@ jobs:
 
           mkdir -p dist
           SRC=$(find legacy/android -name "*.apk" -path "*release*" | head -1)
+          if [ -z "$SRC" ]; then
+            echo "::error::没找到构建出的 APK"
+            find legacy/android -name "*.apk"
+            exit 1
+          fi
           cp "$SRC" "dist/smsatbox-android-$VER$SUFFIX.apk"
           ls -lh dist/
 
