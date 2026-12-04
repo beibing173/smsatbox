@@ -10,39 +10,39 @@ namespace SmsatBox.Core.Web;
 /// <summary>
 /// 内置 Web 服务器。
 ///
-/// 用 HttpListener 实现（.NET 自带，不需要额外依赖）。
+/// ══════════════════════════════════════════════════════════════
+///  为什么不用 HttpListener
+/// ══════════════════════════════════════════════════════════════
 ///
-/// 解决的问题：让手机能在同一个 WiFi 下打开浏览器看短信、未接来电。
-/// 这是「自建服务端」的最简形态 —— 不用 Docker、不用云服务器。
+/// HttpListener 在 Windows 上绑定 http://0.0.0.0:port/ 需要：
+///   · 管理员权限
+///   · 或者用 netsh http add urlacl 注册 URL ACL
 ///
-/// 安全措施：
-///   · 访问口令（手机首次要输）
-///   · 会话 Cookie / Token
-///   · 只接受局域网内请求（可选）
+/// 实测报 HttpListenerException 5（访问被拒），用户体验很差。
+///
+/// 这里用 TcpListener 手写最小 HTTP/1.1：
+///   · 任何权限都能绑定端口
+///   · 不依赖 ASP.NET Core（Core 保持轻量）
+///   · Linux / Windows / Docker 都能跑
+///
+/// 只实现需要的部分：GET / POST、请求头、Content-Length 请求体。
+/// 不实现 keep-alive、分块传输、HTTP/2 —— 这个场景不需要。
 /// </summary>
 public sealed class WebServer : IDisposable
 {
     private readonly WebServerConfig _config;
     private readonly Func<WebDataProvider> _provider;
 
-    private HttpListener? _listener;
+    private TcpListener? _listener;
     private Thread? _thread;
     private bool _running;
     private bool _disposed;
 
-    /// <summary>有效会话：token → 过期时间。</summary>
     private readonly Dictionary<string, DateTime> _sessions = new();
-
     private readonly object _gate = new();
 
-    /// <summary>日志回调。</summary>
     public event Action<string>? Log;
 
-    /// <summary>
-    /// 构造。
-    /// </summary>
-    /// <param name="config">配置。</param>
-    /// <param name="provider">数据提供者（返回当前的消息和状态）。</param>
     public WebServer(WebServerConfig config, Func<WebDataProvider> provider)
     {
         _config = config;
@@ -51,12 +51,12 @@ public sealed class WebServer : IDisposable
 
     public bool IsRunning => _running;
 
-    /// <summary>实际监听地址，如 http://192.168.3.65:8899。</summary>
+    /// <summary>访问地址。</summary>
     public string Url
     {
         get
         {
-            var host = _config.BindAddress == "0.0.0.0"
+            var host = _config.BindAddress is "0.0.0.0" or "*"
                 ? GetLocalIp()
                 : _config.BindAddress;
             return $"http://{host}:{_config.Port}";
@@ -69,43 +69,26 @@ public sealed class WebServer : IDisposable
     {
         if (_running) return true;
 
-        var prefix = $"http://{_config.BindAddress}:{_config.Port}/";
-
         try
         {
-            _listener = new HttpListener();
-            _listener.Prefixes.Add(prefix);
+            var addr = _config.BindAddress is "0.0.0.0" or "*"
+                ? IPAddress.Any
+                : IPAddress.Parse(_config.BindAddress);
+
+            _listener = new TcpListener(addr, _config.Port);
             _listener.Start();
 
             _running = true;
 
-            _thread = new Thread(Loop) { IsBackground = true, Name = "web-server" };
+            _thread = new Thread(Loop) { IsBackground = true, Name = "web" };
             _thread.Start();
 
-            Log?.Invoke($"Web 服务已启动：{Url}");
             return true;
-        }
-        catch (HttpListenerException ex) when (ex.ErrorCode == 5)
-        {
-            // 访问被拒：需要管理员权限，或者换一个端口
-            Log?.Invoke($"绑定 {prefix} 失败：需要管理员权限。" +
-                        "可以试试换成 127.0.0.1 + 端口转发，或以管理员运行。");
-            Dispose();
-            return false;
         }
         catch (Exception ex)
         {
-            Log?.Invoke($"启动失败：{ex.Message}");
-
-            // 0.0.0.0 失败时退回 127.0.0.1 再试一次
-            if (_config.BindAddress != "127.0.0.1")
-            {
-                Log?.Invoke("尝试改用 127.0.0.1 重试…");
-                _config.BindAddress = "127.0.0.1";
-                return Start();
-            }
-
-            Dispose();
+            Log?.Invoke($"绑定 {_config.BindAddress}:{_config.Port} 失败：{ex.Message}");
+            _listener = null;
             return false;
         }
     }
@@ -115,10 +98,7 @@ public sealed class WebServer : IDisposable
         _running = false;
 
         try { _listener?.Stop(); } catch { }
-        try { _listener?.Close(); } catch { }
         _listener = null;
-
-        Log?.Invoke("Web 服务已停止");
     }
 
     // ------------------------------------------------------------------ 主循环
@@ -127,95 +107,108 @@ public sealed class WebServer : IDisposable
     {
         while (_running && _listener is not null)
         {
-            HttpListenerContext ctx;
+            TcpClient client;
 
             try
             {
-                ctx = _listener.GetContext();
+                client = _listener.AcceptTcpClient();
             }
             catch
             {
                 if (!_running) return;
-                Thread.Sleep(100);
+                Thread.Sleep(50);
                 continue;
             }
 
-            // 每个请求单独线程处理，避免慢请求堵住别人
-            ThreadPool.QueueUserWorkItem(_ => Handle(ctx));
+            ThreadPool.QueueUserWorkItem(_ => HandleClient(client));
         }
     }
 
-    private void Handle(HttpListenerContext ctx)
+    private void HandleClient(TcpClient client)
     {
         try
         {
-            var path = ctx.Request.Url?.AbsolutePath ?? "/";
-            var method = ctx.Request.HttpMethod ?? "GET";
-
-            Log?.Invoke($"{method} {path}  ← {ctx.Request.RemoteEndPoint}");
-
-            // ---- 登录 ----
-            if (path == "/login" && method == "POST")
+            using (client)
             {
-                HandleLogin(ctx);
-                return;
+                client.ReceiveTimeout = 8000;
+                client.SendTimeout = 8000;
+
+                using var stream = client.GetStream();
+
+                var req = ReadRequest(stream);
+                if (req is null) return;
+
+                Log?.Invoke($"{req.Method} {req.Path} ← {client.Client.RemoteEndPoint}");
+
+                Route(stream, req);
             }
-
-            // ---- 静态页面 ----
-            if (path is "/" or "/index.html")
-            {
-                ServeHtml(ctx, WebAssets.IndexHtml);
-                return;
-            }
-
-            // ---- 下面是 API，需要鉴权 ----
-            if (path.StartsWith("/api/"))
-            {
-                if (!IsAuthorized(ctx))
-                {
-                    WriteJson(ctx, 401, new { error = "unauthorized" });
-                    return;
-                }
-
-                HandleApi(ctx, path, method);
-                return;
-            }
-
-            WriteJson(ctx, 404, new { error = "not found" });
         }
         catch (Exception ex)
         {
-            Log?.Invoke("请求处理异常：" + ex.Message);
-            try { WriteJson(ctx, 500, new { error = ex.Message }); } catch { }
+            Log?.Invoke("请求异常：" + ex.Message);
         }
     }
 
-    // ------------------------------------------------------------------ 登录
+    // ------------------------------------------------------------------ 路由
 
-    private void HandleLogin(HttpListenerContext ctx)
+    private void Route(Stream stream, HttpRequest req)
     {
-        string code;
+        var path = req.Path;
 
-        using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
-            code = reader.ReadToEnd();
+        // ---- 登录 ----
+        if (path == "/login" && req.Method == "POST")
+        {
+            HandleLogin(stream, req);
+            return;
+        }
 
-        // 支持 JSON 或纯文本
+        // ---- 静态页面 ----
+        if (path is "/" or "/index.html")
+        {
+            WriteHtml(stream, WebAssets.IndexHtml);
+            return;
+        }
+
+        if (path == "/favicon.ico")
+        {
+            WriteText(stream, 204, "text/plain", "");
+            return;
+        }
+
+        // ---- API ----
+        if (path.StartsWith("/api/"))
+        {
+            if (!IsAuthorized(req))
+            {
+                WriteJson(stream, 401, new { error = "unauthorized" });
+                return;
+            }
+
+            HandleApi(stream, req);
+            return;
+        }
+
+        WriteJson(stream, 404, new { error = "not found" });
+    }
+
+    private void HandleLogin(Stream stream, HttpRequest req)
+    {
+        string code = req.Body;
+
         try
         {
-            using var doc = JsonDocument.Parse(code);
+            using var doc = JsonDocument.Parse(req.Body);
             if (doc.RootElement.TryGetProperty("code", out var c))
                 code = c.GetString() ?? "";
         }
         catch
         {
-            // 当纯文本处理
-            code = code.Trim();
+            code = req.Body.Trim();
         }
 
-        // 口令为空表示不校验
         if (!string.IsNullOrEmpty(_config.AccessCode) && code != _config.AccessCode)
         {
-            WriteJson(ctx, 403, new { error = "口令错误" });
+            WriteJson(stream, 403, new { error = "口令错误" });
             return;
         }
 
@@ -223,7 +216,6 @@ public sealed class WebServer : IDisposable
 
         lock (_gate)
         {
-            // 清理过期会话
             var now = DateTime.UtcNow;
             foreach (var k in _sessions.Where(kv => kv.Value < now).Select(kv => kv.Key).ToList())
                 _sessions.Remove(k);
@@ -231,43 +223,37 @@ public sealed class WebServer : IDisposable
             _sessions[token] = now.AddMinutes(_config.SessionMinutes);
         }
 
-        WriteJson(ctx, 200, new { ok = true, token });
+        WriteJson(stream, 200, new { ok = true, token });
     }
 
-    private bool IsAuthorized(HttpListenerContext ctx)
+    private bool IsAuthorized(HttpRequest req)
     {
         if (string.IsNullOrEmpty(_config.AccessCode)) return true;
 
-        // 从 Header 或 Query 取 token
-        var token = ctx.Request.Headers["X-Token"]
-                    ?? ctx.Request.QueryString["token"];
-
+        var token = req.Header("x-token") ?? req.Query("token");
         if (string.IsNullOrEmpty(token)) return false;
 
         lock (_gate)
         {
-            if (!_sessions.TryGetValue(token, out var expire)) return false;
+            if (!_sessions.TryGetValue(token, out var exp)) return false;
 
-            if (expire < DateTime.UtcNow)
+            if (exp < DateTime.UtcNow)
             {
                 _sessions.Remove(token);
                 return false;
             }
-
             return true;
         }
     }
 
-    // ------------------------------------------------------------------ API
-
-    private void HandleApi(HttpListenerContext ctx, string path, string method)
+    private void HandleApi(Stream stream, HttpRequest req)
     {
         var data = _provider();
 
-        switch (path)
+        switch (req.Path)
         {
             case "/api/status":
-                WriteJson(ctx, 200, new
+                WriteJson(stream, 200, new
                 {
                     device = data.DeviceName,
                     model = data.Model,
@@ -283,114 +269,240 @@ public sealed class WebServer : IDisposable
                 return;
 
             case "/api/messages":
+            {
                 var limit = 100;
-                var limStr = ctx.Request.QueryString["limit"];
-                if (int.TryParse(limStr, out var l)) limit = Math.Clamp(l, 1, 500);
+                if (int.TryParse(req.Query("limit"), out var l)) limit = Math.Clamp(l, 1, 500);
 
-                var missedOnly = ctx.Request.QueryString["missed"] == "1";
-                var unreadOnly = ctx.Request.QueryString["unread"] == "1";
+                var missedOnly = req.Query("missed") == "1";
+                var unreadOnly = req.Query("unread") == "1";
 
                 var items = data.GetMessages(limit, missedOnly, unreadOnly);
-
-                WriteJson(ctx, 200, new { items, count = items.Count });
+                WriteJson(stream, 200, new { items, count = items.Count });
                 return;
+            }
 
             case "/api/markread":
-                if (method != "POST")
+            {
+                if (req.Method != "POST")
                 {
-                    WriteJson(ctx, 405, new { error = "method not allowed" });
+                    WriteJson(stream, 405, new { error = "method not allowed" });
                     return;
                 }
 
-                var idStr = ctx.Request.QueryString["id"];
-                if (long.TryParse(idStr, out var id))
+                if (long.TryParse(req.Query("id"), out var id) && id > 0)
                 {
                     data.MarkRead(id);
-                    WriteJson(ctx, 200, new { ok = true });
+                    WriteJson(stream, 200, new { ok = true });
                 }
                 else
                 {
                     data.MarkAllRead();
-                    WriteJson(ctx, 200, new { ok = true, all = true });
+                    WriteJson(stream, 200, new { ok = true, all = true });
                 }
-                return;
-
-            case "/api/send":
-                if (method != "POST")
-                {
-                    WriteJson(ctx, 405, new { error = "method not allowed" });
-                    return;
-                }
-                HandleSend(ctx, data);
-                return;
-
-            default:
-                WriteJson(ctx, 404, new { error = "unknown api" });
-                return;
-        }
-    }
-
-    private void HandleSend(HttpListenerContext ctx, WebDataProvider data)
-    {
-        string body;
-        using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
-            body = reader.ReadToEnd();
-
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            var number = doc.RootElement.GetProperty("number").GetString() ?? "";
-            var content = doc.RootElement.GetProperty("content").GetString() ?? "";
-
-            if (number.Length < 3 || content.Length == 0)
-            {
-                WriteJson(ctx, 400, new { error = "号码或内容为空" });
                 return;
             }
 
-            var (ok, err) = data.SendSms(number, content);
+            case "/api/send":
+            {
+                if (req.Method != "POST")
+                {
+                    WriteJson(stream, 405, new { error = "method not allowed" });
+                    return;
+                }
 
-            WriteJson(ctx, ok ? 200 : 500, new { ok, error = err });
-        }
-        catch (Exception ex)
-        {
-            WriteJson(ctx, 400, new { error = ex.Message });
+                try
+                {
+                    using var doc = JsonDocument.Parse(req.Body);
+                    var number = doc.RootElement.GetProperty("number").GetString() ?? "";
+                    var content = doc.RootElement.GetProperty("content").GetString() ?? "";
+
+                    if (number.Length < 3 || content.Length == 0)
+                    {
+                        WriteJson(stream, 400, new { error = "号码或内容为空" });
+                        return;
+                    }
+
+                    var (ok, err) = data.SendSms(number, content);
+                    WriteJson(stream, ok ? 200 : 500, new { ok, error = err });
+                }
+                catch (Exception ex)
+                {
+                    WriteJson(stream, 400, new { error = ex.Message });
+                }
+                return;
+            }
+
+            default:
+                WriteJson(stream, 404, new { error = "unknown api" });
+                return;
         }
     }
 
-    // ------------------------------------------------------------------ 工具
+    // ------------------------------------------------------------------ HTTP 解析
 
-    private static void ServeHtml(HttpListenerContext ctx, string html)
+    /// <summary>解析出来的请求。</summary>
+    private sealed class HttpRequest
     {
-        var bytes = Encoding.UTF8.GetBytes(html);
-        ctx.Response.StatusCode = 200;
-        ctx.Response.ContentType = "text/html; charset=utf-8";
-        ctx.Response.ContentLength64 = bytes.Length;
-        ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
-        ctx.Response.Close();
+        public string Method { get; init; } = "GET";
+        public string Path { get; init; } = "/";
+        public string RawQuery { get; init; } = "";
+        public Dictionary<string, string> Headers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        public string Body { get; init; } = "";
+
+        public string? Header(string name)
+            => Headers.TryGetValue(name, out var v) ? v : null;
+
+        public string? Query(string name)
+        {
+            if (string.IsNullOrEmpty(RawQuery)) return null;
+
+            foreach (var pair in RawQuery.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var i = pair.IndexOf('=');
+                if (i < 0) continue;
+
+                if (Uri.UnescapeDataString(pair[..i]) == name)
+                    return Uri.UnescapeDataString(pair[(i + 1)..]);
+            }
+            return null;
+        }
     }
 
-    private static void WriteJson(HttpListenerContext ctx, int status, object payload)
+    private static HttpRequest? ReadRequest(Stream stream)
+    {
+        // ---- 读头部（直到 \r\n\r\n）----
+        var headBuf = new List<byte>(2048);
+        var one = new byte[1];
+
+        while (headBuf.Count < 16384)
+        {
+            if (stream.Read(one, 0, 1) <= 0) return null;
+            headBuf.Add(one[0]);
+
+            // 检测 \r\n\r\n
+            var n = headBuf.Count;
+            if (n >= 4 &&
+                headBuf[n - 4] == (byte)'\r' && headBuf[n - 3] == (byte)'\n' &&
+                headBuf[n - 2] == (byte)'\r' && headBuf[n - 1] == (byte)'\n')
+                break;
+        }
+
+        var headText = Encoding.UTF8.GetString(headBuf.ToArray());
+        var lines = headText.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == 0) return null;
+
+        // ---- 请求行 ----
+        var parts = lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return null;
+
+        var method = parts[0].ToUpperInvariant();
+        var target = parts[1];
+
+        string path = target;
+        string query = "";
+
+        var qIdx = target.IndexOf('?');
+        if (qIdx >= 0)
+        {
+            path = target[..qIdx];
+            query = target[(qIdx + 1)..];
+        }
+
+        // ---- 头部 ----
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 1; i < lines.Length; i++)
+        {
+            var colon = lines[i].IndexOf(':');
+            if (colon <= 0) continue;
+
+            var k = lines[i][..colon].Trim();
+            var v = lines[i][(colon + 1)..].Trim();
+            headers[k] = v;
+        }
+
+        // ---- 请求体 ----
+        var body = "";
+        if (headers.TryGetValue("Content-Length", out var lenText) &&
+            int.TryParse(lenText, out var len) && len > 0 && len < 1_000_000)
+        {
+            var bodyBuf = new byte[len];
+            var read = 0;
+
+            while (read < len)
+            {
+                var n = stream.Read(bodyBuf, read, len - read);
+                if (n <= 0) break;
+                read += n;
+            }
+
+            body = Encoding.UTF8.GetString(bodyBuf, 0, read);
+        }
+
+        return new HttpRequest
+        {
+            Method = method,
+            Path = path,
+            RawQuery = query,
+            Headers = headers,
+            Body = body
+        };
+    }
+
+    // ------------------------------------------------------------------ 响应
+
+    private static void WriteHtml(Stream stream, string html)
+        => WriteText(stream, 200, "text/html; charset=utf-8", html);
+
+    private static void WriteJson(Stream stream, int status, object payload)
     {
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         });
 
-        var bytes = Encoding.UTF8.GetBytes(json);
-        ctx.Response.StatusCode = status;
-        ctx.Response.ContentType = "application/json; charset=utf-8";
-        ctx.Response.ContentLength64 = bytes.Length;
-        ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
-        ctx.Response.Close();
+        WriteText(stream, status, "application/json; charset=utf-8", json);
     }
 
-    /// <summary>取本机局域网 IP（优先常见网段）。</summary>
+    private static void WriteText(Stream stream, int status, string contentType, string text)
+    {
+        var body = Encoding.UTF8.GetBytes(text);
+
+        var head = new StringBuilder();
+        head.Append("HTTP/1.1 ").Append(status).Append(' ').Append(ReasonOf(status)).Append("\r\n");
+        head.Append("Content-Type: ").Append(contentType).Append("\r\n");
+        head.Append("Content-Length: ").Append(body.Length).Append("\r\n");
+        head.Append("Cache-Control: no-store\r\n");
+        head.Append("Connection: close\r\n");
+        head.Append("\r\n");
+
+        var headBytes = Encoding.ASCII.GetBytes(head.ToString());
+
+        stream.Write(headBytes, 0, headBytes.Length);
+        if (body.Length > 0) stream.Write(body, 0, body.Length);
+        stream.Flush();
+    }
+
+    private static string ReasonOf(int status) => status switch
+    {
+        200 => "OK",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        500 => "Internal Server Error",
+        _ => "OK"
+    };
+
+    // ------------------------------------------------------------------ 工具
+
+    /// <summary>取本机局域网 IP。</summary>
     public static string GetLocalIp()
     {
         try
         {
-            // 连一个外部地址，看系统选了哪个网卡（不会真的发包）
             using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             s.Connect("223.5.5.5", 53);
             if (s.LocalEndPoint is IPEndPoint ep) return ep.Address.ToString();
@@ -400,9 +512,8 @@ public sealed class WebServer : IDisposable
         try
         {
             var host = Dns.GetHostEntry(Dns.GetHostName());
-            var ip = host.AddressList
-                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork &&
-                                     !IPAddress.IsLoopback(a));
+            var ip = host.AddressList.FirstOrDefault(a =>
+                a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
             if (ip is not null) return ip.ToString();
         }
         catch { }
