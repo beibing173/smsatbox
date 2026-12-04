@@ -64,8 +64,12 @@ _tmp_extract/
 .shots/
 *.log
 
-# ---- 模组驱动包（32MB，本地调试用，不入库）----
+# ---- 模组驱动包（已纳入 drivers/，原始临时目录忽略）----
 temp.qudong/
+
+# ---- 驱动包例外：drivers/ 要入库 ----
+!drivers/
+!drivers/**
 
 # ---- 系统 ----
 .DS_Store
