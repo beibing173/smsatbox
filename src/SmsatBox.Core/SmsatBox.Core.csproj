@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>SmsatBox.Core</RootNamespace>
+    <AssemblyName>SmsatBox.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <!-- 不依赖任何 Windows 专属 API，将来能跑在 Linux/树莓派上 -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- System.Management 只在 Windows 上有效，运行时有 try/catch 保护，
+         Linux 上会自动降级为「只用端口名」模式 -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 串口：System.IO.Ports 在 Windows/Linux 都有实现 -->
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <!-- WMI 查询串口设备描述（仅 Windows 用到，Linux 上会自动降级） -->
+    <PackageReference Include="System.Management" Version="8.0.0" />
+    <!-- 本地库：消息 / 通话 / AT 原始日志 -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+  </ItemGroup>
+
+</Project>

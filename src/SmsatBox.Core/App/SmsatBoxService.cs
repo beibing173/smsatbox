@@ -1,0 +1,831 @@
+﻿using System.Collections.Generic;
+using System.Linq;
+using SmsatBox.Core.Call;
+using SmsatBox.Core.Contacts;
+using SmsatBox.Core.Modem;
+using SmsatBox.Core.Storage;
+using SmsatBox.Core.Uplink;
+
+namespace SmsatBox.Core.App;
+
+/// <summary>应用配置。</summary>
+public sealed class AppSettings
+{
+    /// <summary>设备显示名。</summary>
+    public string DeviceName { get; set; } = "SMSATBOX";
+
+    /// <summary>串口名；空则自动探测。</summary>
+    public string PortName { get; set; } = "";
+
+    /// <summary>数据库路径；空则用 %APPDATA%\SMSATBOX\smsatbox.db。</summary>
+    public string DatabasePath { get; set; } = "";
+
+    /// <summary>判定未接的最短振铃秒数。</summary>
+    public double MinRingSeconds { get; set; } = 2.0;
+
+    /// <summary>
+    /// 是否在启动时自动尝试修复「仅短信」状态（CFUN 复位）。
+    ///
+    /// 默认关闭，原因有三：
+    ///   1. 物联网卡在运营商侧就没开语音业务，复位也救不回来，
+    ///      只会白等 30-60 秒，把启动拖得很难受。
+    ///   2. CFUN 复位会让模组短暂完全失去响应，期间任何 AT 都超时。
+    ///   3. 短信功能不需要语音域，不影响主要用途。
+    ///
+    /// 真需要打电话时，手动跑 `SMSATBOX voice-fix` 或把这里改成 true。
+    /// </summary>
+    public bool AutoRecoverVoice { get; set; }
+
+    /// <summary>
+    /// 已知无法启用语音的 IMSI。
+    ///
+    /// 实测：物联网卡（如中国移动 460088 段）运营商侧压根没开语音业务，
+    /// 无论怎么 CFUN 复位都只会拿到 +CREG stat=6，还白白多等几十秒。
+    /// 记下来，下次插同一张卡直接跳过复位。
+    /// </summary>
+    public List<string> VoiceUnavailableImsi { get; set; } = new();
+
+    /// <summary>Webhook 上行地址（空则关闭）。保留用于兼容旧配置。</summary>
+    public string WebhookUrl { get; set; } = "";
+
+    /// <summary>Webhook 自定义头，形如 "Key:Value" 每行一条。</summary>
+    public string WebhookHeaders { get; set; } = "";
+
+    /// <summary>
+    /// 服务端配置列表（自建 / 涂鸦 / Webhook）。
+    ///
+    /// 支持同时配置多个，一条消息会推给所有启用的服务端。
+    /// 这是比单个 WebhookUrl 更完整的方案，两者可以并存。
+    /// </summary>
+    public List<Server.ServerConfig> Servers { get; set; } = new();
+
+    /// <summary>启动时是否自动连接所有服务端。</summary>
+    public bool AutoConnectServers { get; set; } = true;
+
+    /// <summary>状态心跳间隔（秒），0 表示不发。</summary>
+    public int StatusHeartbeatSeconds { get; set; } = 300;
+
+    /// <summary>是否开机自动重连。</summary>
+    public bool AutoReconnect { get; set; } = true;
+
+    /// <summary>
+    /// 主题模式（存在 Core 里，界面层直接复用）。
+    /// 默认跟随系统，用户换系统主题时程序自动跟着变。
+    /// </summary>
+    public ThemeModeChoice ThemeMode { get; set; } = ThemeModeChoice.System;
+
+    /// <summary>默认数据库位置。</summary>
+    public static string DefaultDatabasePath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "SMSATBOX", "smsatbox.db");
+}
+
+/// <summary>
+/// 应用服务：把模组、存储、通讯录、上行串成一个整体。
+///
+/// 上层（WPF / 控制台 / Web API）只跟这个类打交道，
+/// 不需要知道 AT 指令或 SQL 怎么写。
+/// </summary>
+public sealed class SmsatBoxService : IDisposable
+{
+    private readonly AppSettings _settings;
+    private readonly MessageStore _store;
+    private readonly ContactBook _contacts = new();
+    private readonly UplinkDispatcher _uplinks = new();
+    private readonly Server.ServerHub _serverHub = new();
+    private Timer? _statusTimer;
+    private readonly CallStateMachine _calls;
+
+    private ModemController? _modem;
+    private bool _disposed;
+    private Timer? _reconnectTimer;
+    private int _reconnectAttempt;
+
+    /// <summary>
+    /// 连接/初始化进行中的标志。
+    ///
+    /// 必须有这个：Connect() 本身要跑几十秒（CFUN 复位、等重注册），
+    /// 如果看门狗在这期间触发，就会另开一个 AtChannel 抢同一个 COM 口，
+    /// 表现为「请求的资源在使用中」并且把正常流程打断。
+    /// </summary>
+    private volatile bool _connecting;
+
+    public SmsatBoxService(AppSettings settings)
+    {
+        _settings = settings;
+
+        var dbPath = string.IsNullOrWhiteSpace(settings.DatabasePath)
+            ? ResolveDatabasePath()
+            : settings.DatabasePath;
+
+        _store = new MessageStore(dbPath);
+        _calls = new CallStateMachine(settings.MinRingSeconds);
+
+        // 载入通讯录
+        foreach (var c in _store.LoadContacts()) _contacts.Add(c);
+
+        // 配置上行
+        if (!string.IsNullOrWhiteSpace(settings.WebhookUrl))
+        {
+            var headers = ParseHeaders(settings.WebhookHeaders);
+            _uplinks.Add(new WebhookUplink(settings.WebhookUrl, headers));
+        }
+    }
+
+    /// <summary>
+    /// 选一个确实可写的数据库位置。
+    ///
+    /// 优先级：
+    ///   1. %APPDATA%\SMSATBOX\smsatbox.db   （标准位置）
+    ///   2. exe 同目录\data\smsatbox.db      （便携模式）
+    ///   3. 当前工作目录\smsatbox.db          （兜底）
+    ///   4. 内存数据库                        （最后防线，重启丢数据）
+    ///
+    /// 之所以要逐级降级：受限账户、只读安装目录、
+    /// 以及某些安全软件会拦截在 AppData 下创建目录。
+    /// </summary>
+    private static string ResolveDatabasePath()
+    {
+        var candidates = new List<string>();
+
+        try
+        {
+            candidates.Add(AppSettings.DefaultDatabasePath);
+        }
+        catch
+        {
+            // GetFolderPath 在某些环境会抛，忽略
+        }
+
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "data", "smsatbox.db"));
+        candidates.Add(Path.Combine(Environment.CurrentDirectory, "smsatbox.db"));
+
+        foreach (var path in candidates)
+        {
+            if (!IsWritable(path)) continue;
+            if (!string.Equals(path, candidates[0], StringComparison.OrdinalIgnoreCase))
+                Console.Error.WriteLine($"[SMSATBOX] 数据库降级到：{path}");
+            return path;
+        }
+
+        // 都不行就放内存里，至少能跑起来
+        Console.Error.WriteLine("[SMSATBOX] ���告：没有可写目录，使用内存数据库（重启会丢失数据）");
+        return ":memory:";
+    }
+
+    /// <summary>测试某个路径能否真正建目录并写文件。</summary>
+    private static bool IsWritable(string filePath)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(filePath);
+            if (string.IsNullOrEmpty(dir)) return false;
+
+            Directory.CreateDirectory(dir);
+
+            var probe = Path.Combine(dir, $".write-test-{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "x");
+            File.Delete(probe);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static Dictionary<string, string> ParseHeaders(string raw)
+    {
+        var map = new Dictionary<string, string>();
+
+        foreach (var line in (raw ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = line.IndexOf(':');
+            if (idx <= 0) continue;
+
+            var key = line[..idx].Trim();
+            var value = line[(idx + 1)..].Trim();
+            if (key.Length > 0) map[key] = value;
+        }
+
+        return map;
+    }
+
+    // ------------------------------------------------------------------ 事件
+
+    /// <summary>新消息（已入库）。</summary>
+    public event EventHandler<MessageRecord>? MessageArrived;
+
+    /// <summary>状态变化文本。</summary>
+    public event Action<string>? StatusText;
+
+    /// <summary>服务就绪（可用于刷新界面）。</summary>
+    public event Action? Ready;
+
+    /// <summary>未接来电（专门的事件，便于弹窗提醒）。</summary>
+    public event EventHandler<MessageRecord>? MissedCall;
+
+    // ------------------------------------------------------------------ 属性
+
+    public MessageStore Store => _store;
+    public ContactBook Contacts => _contacts;
+    public CallStateMachine Calls => _calls;
+    public ModemController? Modem => _modem;
+    public UplinkDispatcher Uplinks => _uplinks;
+
+    /// <summary>多服务端聚合调度器（自建 / 涂鸦 / Webhook）。</summary>
+    public Server.ServerHub ServerHub => _serverHub;
+    public AppSettings Settings => _settings;
+
+    public bool IsOnline => _modem?.IsReady ?? false;
+
+    public ModemSnapshot? Snapshot => _modem?.Snapshot;
+
+    // ------------------------------------------------------------------ 启动
+
+    /// <summary>启动服务：找口 → 连模组 → 开始监听。</summary>
+    public bool Start()
+    {
+        if (_connecting) return false;
+        _connecting = true;
+
+        try
+        {
+            StatusText?.Invoke("正在查找模组…");
+
+            var port = string.IsNullOrWhiteSpace(_settings.PortName)
+                ? FindPort()
+                : _settings.PortName;
+
+            if (port is null)
+            {
+                StatusText?.Invoke("未找到模组串口");
+                return false;
+            }
+
+            StatusText?.Invoke($"连接 {port}…");
+
+            var transport = new Atv.SerialPortTransport(port);
+            var at = new Atv.AtChannel(transport);
+
+            at.RawLine += line => _store.LogAt("RX", line);
+            at.Open();
+
+            var modem = new ModemController(at, _calls);
+
+            modem.SmsReceived += OnSmsReceived;
+            modem.CallChanged += OnCallChanged;
+            modem.StatusChanged += (_, e) => StatusText?.Invoke(e.Message);
+            modem.Error += msg => StatusText?.Invoke("错误：" + msg);
+
+            var ok = modem.Connect(_settings.AutoRecoverVoice, _settings.VoiceUnavailableImsi);
+
+            if (ok)
+            {
+                _modem = modem;
+                _reconnectAttempt = 0;
+
+                // 如果本轮确认这张卡没语音，记进配置，下次跳过复位
+                if (modem.VoiceUnavailableImsi is { } badImsi &&
+                    !_settings.VoiceUnavailableImsi.Contains(badImsi))
+                {
+                    _settings.VoiceUnavailableImsi.Add(badImsi);
+                }
+
+                _ = _uplinks.StartAllAsync();
+
+                // 连接配置里的所有服务端
+                if (_settings.AutoConnectServers && _settings.Servers.Count > 0)
+                {
+                    _ = _serverHub.RebuildAsync(_settings.Servers);
+                    StatusText?.Invoke($"服务端：{_settings.Servers.Count(s => s.Enabled)} 个已配置");
+                }
+
+                StartStatusHeartbeat();
+
+                StatusText?.Invoke("就绪");
+                Ready?.Invoke();
+            }
+            else
+            {
+                modem.Dispose();
+                StatusText?.Invoke("模组未连接，将每 15 秒自动重试");
+            }
+
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            StatusText?.Invoke($"连接失败：{ex.Message}");
+            return false;
+        }
+        finally
+        {
+            _connecting = false;
+
+            // 无论成败都挂上重启看门狗，失败时它会负责重连
+            if (_settings.AutoReconnect && !_disposed) StartReconnectWatchdog();
+        }
+    }
+
+    /// <summary>
+    /// 掉线看门狗。
+    ///
+    /// Windows 上串口可能因为 USB 选择性挂起、休眠恢复、驱动重载而失效，
+    /// 表现为模组失联。这里每 15 秒检查一次，掉线就重连，退避上限 60 秒。
+    /// </summary>
+    private void StartReconnectWatchdog()
+    {
+        if (_disposed) return;
+
+        _reconnectTimer?.Dispose();
+        _reconnectTimer = new Timer(_ => ReconnectTick(), null, 15000, 15000);
+    }
+
+    private void ReconnectTick()
+    {
+        if (_disposed) return;
+
+        // 初始化还在跑，绝不能抢串口
+        if (_connecting) return;
+
+        // 已连接且健康，无需重连
+        if (_modem is not null && _modem.IsReady) return;
+
+        _connecting = true;
+        _reconnectAttempt++;
+        StatusText?.Invoke($"尝试重连（第 {_reconnectAttempt} 次）…");
+
+        try
+        {
+            _modem?.Dispose();
+            _modem = null;
+
+            // 让上一个串口句柄彻底释放，否则会撞 "资源在使用中"
+            Thread.Sleep(500);
+
+            var port = string.IsNullOrWhiteSpace(_settings.PortName) ? FindPort() : _settings.PortName;
+            if (port is null)
+            {
+                StatusText?.Invoke("重连失败：找不到串口");
+                return;
+            }
+
+            var at = new Atv.AtChannel(new Atv.SerialPortTransport(port));
+            at.RawLine += line => _store.LogAt("RX", line);
+            at.Open();
+
+            var modem = new ModemController(at, _calls);
+            modem.SmsReceived += OnSmsReceived;
+            modem.CallChanged += OnCallChanged;
+            modem.StatusChanged += (_, e) => StatusText?.Invoke(e.Message);
+            modem.Error += msg => StatusText?.Invoke("错误：" + msg);
+
+            if (modem.Connect(_settings.AutoRecoverVoice, _settings.VoiceUnavailableImsi))
+            {
+                _modem = modem;
+                _reconnectAttempt = 0;
+
+                if (modem.VoiceUnavailableImsi is { } bad &&
+                    !_settings.VoiceUnavailableImsi.Contains(bad))
+                {
+                    _settings.VoiceUnavailableImsi.Add(bad);
+                }
+
+                StatusText?.Invoke("已重新连接");
+                Ready?.Invoke();
+            }
+            else
+            {
+                modem.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText?.Invoke($"重连异常：{ex.Message}");
+        }
+        finally
+        {
+            _connecting = false;
+        }
+    }
+
+    private static string? FindPort()
+    {
+        var ports = PortLocator.Enumerate();
+        return (ports.FirstOrDefault(p => p.LooksLikeAtPort) ?? ports.FirstOrDefault())?.PortName;
+    }
+
+    // ------------------------------------------------------------------ 事件处理
+
+    private void OnSmsReceived(object? sender, SmsReceivedEventArgs e)
+    {
+        var sms = e.Sms;
+
+        var record = new MessageRecord
+        {
+            Kind = MessageKind.Sms,
+            Number = PhoneNumber.Normalize(sms.Number),
+            Content = sms.Content,
+            OccurredAt = sms.ReceivedAt,
+            Raw = sms.RawPdu,
+            ConcatRef = sms.ConcatRef,
+            Code = CodeExtractor.Extract(sms.Content),
+            DedupKey = BuildDedupKey(MessageKind.Sms, sms.Number, sms.Content, sms.ReceivedAt)
+        };
+
+        // 联系人标记
+        var match = _contacts.Match(sms.Number);
+        if (match is not null) record.ContactName = match.Contact.Name;
+
+        // 运营商标记
+        var brand = NumberBrandLookup.Recognize(sms.Number);
+        if (brand.Matched) record.CarrierBrand = brand.ShortName;
+
+        _store.Insert(record);
+
+        _ = DeliverAsync(record);
+
+        MessageArrived?.Invoke(this, record);
+    }
+
+    private void OnCallChanged(object? sender, CallEventArgs e)
+    {
+        var call = e.Record;
+
+        // 只在电话结束时入库，避免响铃过程中反复写
+        if (!e.IsFinal) return;
+        if (string.IsNullOrWhiteSpace(call.Number)) return;
+
+        var outcome = call.Outcome;
+
+        var record = new MessageRecord
+        {
+            Kind = MessageKind.Call,
+            Number = PhoneNumber.Normalize(call.Number),
+            Content = DescribeOutcome(outcome),
+            OccurredAt = call.RingAt,
+            CallOutcome = outcome.ToString(),
+            RingSeconds = call.RingDuration?.TotalSeconds,
+            Raw = call.RawTrace,
+            DedupKey = BuildDedupKey(MessageKind.Call, call.Number, outcome.ToString(), call.RingAt)
+        };
+
+        var match = _contacts.Match(call.Number);
+        if (match is not null) record.ContactName = match.Contact.Name;
+
+        var brand = NumberBrandLookup.Recognize(call.Number);
+        if (brand.Matched) record.CarrierBrand = brand.ShortName;
+
+        _store.Insert(record);
+
+        _ = DeliverAsync(record);
+
+        MessageArrived?.Invoke(this, record);
+
+        if (outcome == CallOutcome.Missed)
+            MissedCall?.Invoke(this, record);
+    }
+
+    private static string DescribeOutcome(CallOutcome outcome) => outcome switch
+    {
+        CallOutcome.Missed => "未接来电",
+        CallOutcome.Answered => "已接听",
+        CallOutcome.Rejected => "已拒接",
+        CallOutcome.Cancelled => "对方取消呼叫",
+        _ => "来电"
+    };
+
+    /// <summary>
+    /// 启动状态心跳。
+    ///
+    /// 定期把设备在线状态、信号、消息数推给服务端，
+    /// 让远端知道盒子还活着。间隔可配，0 表示关闭。
+    /// </summary>
+    private void StartStatusHeartbeat()
+    {
+        _statusTimer?.Dispose();
+
+        var seconds = _settings.StatusHeartbeatSeconds;
+        if (seconds <= 0) return;
+
+        _statusTimer = new Timer(async _ => await PushStatusAsync(), null,
+            TimeSpan.FromSeconds(seconds), TimeSpan.FromSeconds(seconds));
+    }
+
+    /// <summary>
+    /// 把一条消息送出去：旧 Webhook + 新 ServerHub 同时走。
+    ///
+    /// 两套并存是为了向后兼容 —— 老用户填的 WebhookUrl 继续有效，
+    /// 新用户可以在设置里配多个服务端。
+    /// </summary>
+    private async Task DeliverAsync(MessageRecord record)
+    {
+        try
+        {
+            // 旧通道
+            await _uplinks.BroadcastAsync(record);
+
+            // 新通道（多服务端聚合）
+            if (_serverHub.HasAny)
+            {
+                var payload = new Server.MessagePayload
+                {
+                    Kind = record.Kind switch
+                    {
+                        MessageKind.Sms => "sms",
+                        MessageKind.Call => "call",
+                        _ => "system"
+                    },
+                    Number = record.Number,
+                    Contact = record.ContactName,
+                    Carrier = record.CarrierBrand,
+                    Content = record.Content,
+                    Code = record.Code,
+                    CallOutcome = record.CallOutcome,
+                    RingSeconds = record.RingSeconds,
+                    OccurredAt = record.OccurredAt.ToString("O"),
+                    DeviceName = _settings.DeviceName
+                };
+
+                await _serverHub.BroadcastAsync(payload);
+            }
+        }
+        catch
+        {
+            // 推送失败不能影响本地功能
+        }
+    }
+
+    /// <summary>推送一次状态心跳到所有服务端。</summary>
+    public async Task PushStatusAsync()
+    {
+        if (!_serverHub.HasAny) return;
+
+        try
+        {
+            var snap = _modem?.Snapshot;
+            var stats = _store.Stats();
+
+            var payload = new Server.StatusPayload
+            {
+                DeviceName = _settings.DeviceName,
+                Model = snap?.Model,
+                Carrier = snap?.Carrier,
+                SignalDbm = snap?.Signal.Dbm ?? 99,
+                Online = _modem?.IsReady ?? false,
+                VoiceAvailable = snap?.CanMakeVoiceCall ?? false,
+                TotalMessages = stats.Total,
+                MissedCalls = stats.MissedCall,
+                At = DateTimeOffset.Now.ToString("O")
+            };
+
+            await _serverHub.BroadcastStatusAsync(payload);
+        }
+        catch
+        {
+            // 心跳失败忽略
+        }
+    }
+
+    /// <summary>
+    /// 去重键：模组重连后可能把同一条短信再推一次。
+    /// 用「类型 + 号码 + 内容 + 分钟级时间」组合，容忍秒级抖动。
+    /// </summary>
+    private static string BuildDedupKey(MessageKind kind, string number, string content, DateTimeOffset at)
+    {
+        var h = $"{kind}|{PhoneNumber.Normalize(number)}|{content}|{at:yyyyMMddHHmm}";
+        return Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(
+            System.Text.Encoding.UTF8.GetBytes(h)));
+    }
+
+    // ------------------------------------------------------------------ 操作
+
+    /// <summary>发送短信。</summary>
+    public bool SendSms(string number, string content, out string? error)
+    {
+        if (_modem is null)
+        {
+            error = "模组未连接";
+            return false;
+        }
+
+        var ok = _modem.SendSms(number, content, out error);
+        if (!ok) return false;
+
+        // 自己发出的也存一份
+        var record = new MessageRecord
+        {
+            Kind = MessageKind.Sms,
+            Number = PhoneNumber.Normalize(number),
+            Content = content,
+            OccurredAt = DateTimeOffset.Now,
+            IsRead = true,
+            Raw = "[sent]"
+        };
+
+        var match = _contacts.Match(number);
+        if (match is not null) record.ContactName = match.Contact.Name;
+
+        _store.Insert(record);
+        MessageArrived?.Invoke(this, record);
+
+        return true;
+    }
+
+    public List<MessageRecord> GetMessages(int limit = 100, int offset = 0, MessageKind? kind = null)
+        => _store.Query(limit, offset, kind);
+
+    /// <summary>查询通话记录（未接来电页用）。</summary>
+    public List<MessageRecord> GetCalls(int limit = 200, bool missedOnly = false)
+        => _store.QueryCalls(limit, missedOnly);
+
+    /// <summary>未接来电数量（侧栏角标用）。</summary>
+    public int GetMissedCallCount() => _store.MissedCallCount();
+
+    /// <summary>清空通话记录。</summary>
+    public int ClearCallHistory() => _store.ClearCalls();
+
+    public MessageStats GetStats() => _store.Stats();
+
+    public void MarkRead(long id) => _store.MarkRead(id);
+
+    public void MarkAllRead() => _store.MarkAllRead();
+
+    /// <summary>新增/更新联系人（同时落库）。</summary>
+    public void SaveContact(Contact contact)
+    {
+        contact.Number = PhoneNumber.Normalize(contact.Number);
+        _contacts.Add(contact);
+        _store.SaveContact(contact);
+    }
+
+    public void DeleteContact(long id)
+    {
+        _contacts.Remove((int)id);
+        _store.DeleteContact(id);
+    }
+
+    /// <summary>四网扫描（移动 / 联通 / 电信 / 广电）。</summary>
+    public NetworkScanResult? ScanNetworks() => _modem?.ScanNetworks();
+
+    /// <summary>
+    /// 探测 eUICC（eSIM）能力。
+    ///
+    /// 没有设备时返回 NotSupported 并给出说明，
+    /// 界面据此显示「不支持」而不是空白页。
+    /// </summary>
+    public Device.EuiccStatus DetectEuicc()
+    {
+        if (_modem is null || !_modem.IsReady)
+        {
+            return new Device.EuiccStatus
+            {
+                Support = Device.EuiccSupport.NotSupported,
+                Message = "设备未连接，无法检测 eSIM"
+            };
+        }
+
+        try
+        {
+            var detector = new Device.EuiccDetector(_modem.Channel);
+            return detector.Detect();
+        }
+        catch (Exception ex)
+        {
+            return new Device.EuiccStatus
+            {
+                Support = Device.EuiccSupport.Error,
+                Message = $"检测失败：{ex.Message}"
+            };
+        }
+    }
+
+    /// <summary>把当前模组状态整理成一个设备对象（供多设备界面用）。</summary>
+    public Device.DeviceInfo? BuildDeviceInfo()
+    {
+        var snap = _modem?.Snapshot;
+        if (snap is null) return null;
+
+        var brand = CarrierInfo.FromPlmn(
+            CarrierLookup.FromImsi(snap.Imsi).Code);
+
+        var slot = new Device.SimSlot
+        {
+            SlotIndex = 1,
+            Name = "卡1",
+            Iccid = snap.Iccid,
+            Imsi = snap.Imsi,
+            PhoneNumber = snap.PhoneNumber,
+            Carrier = snap.Carrier,
+            CarrierShort = brand.ShortName,
+            Csq = snap.Signal.Csq,
+            Dbm = snap.Signal.Dbm,
+            SignalLevel = snap.Signal.Level,
+            Registered = snap.Registration is not (
+                RegistrationStatus.NotRegistered
+                or RegistrationStatus.Searching
+                or RegistrationStatus.RegistrationDenied
+                or RegistrationStatus.Unknown),
+            VoiceAvailable = snap.CanMakeVoiceCall,
+            RegistrationText = NetworkScanResult.RegistrationText(snap.Registration),
+            IsEuicc = !string.IsNullOrEmpty(snap.Eid),
+            Eid = snap.Eid
+        };
+
+        return new Device.DeviceInfo
+        {
+            Id = snap.Imei ?? _modem?.Channel.PortName ?? "dev1",
+            Name = string.IsNullOrWhiteSpace(_settings.DeviceName) ? "SMSATBOX" : _settings.DeviceName,
+            PortName = _modem?.Channel.PortName ?? "",
+            Model = snap.Model,
+            Firmware = snap.FirmwareVersion,
+            Imei = snap.Imei,
+            Online = _modem?.IsReady ?? false,
+            Slots = new List<Device.SimSlot> { slot }
+        };
+    }
+
+    /// <summary>刷新状态。</summary>
+    public ModemSnapshot? Refresh() => _modem?.Refresh();
+
+    /// <summary>接听 / 挂断。</summary>
+    public bool Answer() => _modem?.Answer() ?? false;
+    public bool HangUp() => _modem?.HangUp() ?? false;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        try { SaveSettings(); } catch { /* 退出时保存失败不阻塞 */ }
+
+        _reconnectTimer?.Dispose();
+        _modem?.Dispose();
+        _uplinks.Dispose();
+        _serverHub.Dispose();
+        _store.Dispose();
+    }
+
+    // ------------------------------------------------------------------ 配置持久化
+
+    /// <summary>配置文件路径：与数据库同目录的 settings.json。</summary>
+    public string SettingsPath
+    {
+        get
+        {
+            var dbDir = Path.GetDirectoryName(_store.DatabasePath);
+            return string.IsNullOrEmpty(dbDir)
+                ? Path.Combine(Environment.CurrentDirectory, "settings.json")
+                : Path.Combine(dbDir, "settings.json");
+        }
+    }
+
+    /// <summary>从磁盘加载配置（找不到就用默认值）。</summary>
+    public static AppSettings LoadSettings()
+    {
+        try
+        {
+            // 先在默认位置找
+            var dir = Path.GetDirectoryName(AppSettings.DefaultDatabasePath);
+            var candidate = Path.Combine(dir ?? "", "settings.json");
+
+            if (!File.Exists(candidate))
+                candidate = Path.Combine(AppContext.BaseDirectory, "data", "settings.json");
+
+            if (!File.Exists(candidate))
+                candidate = Path.Combine(Environment.CurrentDirectory, "settings.json");
+
+            if (!File.Exists(candidate)) return new AppSettings();
+
+            var json = File.ReadAllText(candidate);
+            return System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)
+                   ?? new AppSettings();
+        }
+        catch
+        {
+            return new AppSettings();
+        }
+    }
+
+    /// <summary>把当前配置写回磁盘。</summary>
+    public void SaveSettings()
+    {
+        try
+        {
+            var path = SettingsPath;
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            var json = System.Text.Json.JsonSerializer.Serialize(_settings,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+            File.WriteAllText(path, json);
+        }
+        catch
+        {
+            // 保存失败不影响运行
+        }
+    }
+}
