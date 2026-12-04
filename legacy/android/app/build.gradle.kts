@@ -43,13 +43,29 @@ android {
 
     signingConfigs {
         create("release") {
-            // CI 会生成 keystore/smsatbox.jks；本地无此文件时回退到 debug 签名
+            // CI 会把 keystore 从 Secrets 解码到 keystore/smsatbox.jks
+            // 本地无此文件时回退到 debug 签名
             val ksFile = rootProject.file("keystore/smsatbox.jks")
             if (ksFile.exists()) {
                 storeFile = ksFile
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "smsatbox"
-                keyAlias = System.getenv("KEY_ALIAS") ?: "smsatbox"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: "smsatbox"
+
+                // 密码必须从环境变量读，不提供任何默认值。
+                // 早期版本这里写了 ?: "smsatbox" 兜底，导致密码进了公开仓库，
+                // 密钥等同于公开，只能整体废弃换新。
+                val storePw = System.getenv("KEYSTORE_PASSWORD")
+                val keyPw = System.getenv("KEY_PASSWORD")
+                val alias = System.getenv("KEY_ALIAS") ?: "smsatbox"
+
+                if (storePw.isNullOrBlank() || keyPw.isNullOrBlank()) {
+                    throw GradleException(
+                        "缺少签名密码环境变量。请设置 KEYSTORE_PASSWORD / KEY_PASSWORD，" +
+                        "或删除 keystore/smsatbox.jks 改用 debug 签名。"
+                    )
+                }
+
+                storePassword = storePw
+                keyAlias = alias
+                keyPassword = keyPw
             }
         }
     }

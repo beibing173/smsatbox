@@ -1,18 +1,22 @@
 # ==============================================================================
 #  SMSATBOX —— 构建与发布
 #  ------------------------------------------------------------------------------
-#  触发：
-#    · push 到 main
-#    · push tag v*
-#    · 手动触发
+#  触发：push 到 main / push tag v* / 手动
 #
-#  产物（新版四件套）：
-#    1. smsatbox-windows-{ver}.exe       Windows 完整端（直连模组 + WPF 界面）
-#    2. smsatbox-linux-{ver}-amd64.tar.gz  Linux 完整端（直连模组 + Web）
-#    3. smsatbox-linux-{ver}-arm64.tar.gz  Linux 完整端（ARM，树莓派等）
-#    4. smsatbox-reporter-{ver}.tar.gz    上报端（只上报）
+#  产物：
+#    1. smsatbox-windows-{ver}.zip        Windows 服务端（含客户端功能）
+#    2. smsatbox-linux-{ver}-amd64.tar.gz Linux 服务端（amd64）
+#    3. smsatbox-linux-{ver}-arm64.tar.gz Linux 服务端（arm64）
+#    4. smsatbox-reporter-{ver}-*.tar.gz  轻量上报端
+#    5. Android APK                       纯客户端
 #
-#  另外同时构建中心服务端镜像（docker-build.yml）。
+#  Android 签名说明：
+#    密钥和密码全部从 GitHub Secrets 读取，仓库内不含任何密钥材料。
+#       ANDROID_KEYSTORE_BASE64   密钥的 base64
+#       KEYSTORE_PASSWORD         密钥库密码
+#       KEY_PASSWORD              密钥密码（PKCS12 下与上面相同）
+#       KEY_ALIAS                 别名，默认 smsatbox
+#    没配这些 Secret 时，Android 会用 debug 签名构建，产物标记为 unsigned。
 # ==============================================================================
 name: Build & Release
 
@@ -34,7 +38,7 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 0) 准备：读版本号、跑测试
+  # 0) 准备
   # ---------------------------------------------------------------------------
   prepare:
     name: 准备
@@ -48,7 +52,6 @@ jobs:
       - name: 读版本号
         id: ver
         run: |
-          # 统一版本号：v3.0.0 或 3.0.0
           VER="3.0.0"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VER="${GITHUB_REF#refs/tags/v}"
@@ -79,10 +82,10 @@ jobs:
         run: dotnet run --project tests/SmsatBox.Test -c Release --no-build -- --no-hw
 
   # ---------------------------------------------------------------------------
-  # 1) Windows 完整端
+  # 1) Windows 服务端
   # ---------------------------------------------------------------------------
   build-windows:
-    name: Windows 端
+    name: Windows 服务端
     needs: [prepare, test]
     runs-on: windows-latest
     steps:
@@ -109,7 +112,6 @@ jobs:
 
           if (-not (Test-Path "dist/win/SMSATBOX.exe")) {
             Write-Error "没有产出 SMSATBOX.exe"
-            Get-ChildItem -Recurse dist
             exit 1
           }
 
@@ -122,6 +124,7 @@ jobs:
 
           Copy-Item "dist/win/*" $out -Recurse
           Copy-Item "docs/使用说明.md" $out -ErrorAction SilentlyContinue
+          Copy-Item "docs/架构说明.md" $out -ErrorAction SilentlyContinue
 
           Compress-Archive -Path "$out/*" -DestinationPath "dist/smsatbox-windows-$ver.zip" -Force
           Get-Item "dist/smsatbox-windows-$ver.zip" |
@@ -134,10 +137,10 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # 2) Linux 完整端（amd64 + arm64）
+  # 2) Linux 服务端
   # ---------------------------------------------------------------------------
   build-linux:
-    name: Linux 端 (${{ matrix.arch }})
+    name: Linux 服务端 (${{ matrix.arch }})
     needs: [prepare, test]
     runs-on: ubuntu-latest
     strategy:
@@ -158,16 +161,13 @@ jobs:
       - name: 发布
         run: |
           VER="${{ needs.prepare.outputs.version }}"
-          RID="${{ matrix.rid }}"
-          OUT="dist/linux-${{ matrix.arch }}"
-
           dotnet publish src/SmsatBox.Daemon/SmsatBox.Daemon.csproj \
-            -c Release -r "$RID" --self-contained true \
+            -c Release -r "${{ matrix.rid }}" --self-contained true \
             -p:PublishSingleFile=true \
             -p:EnableCompressionInSingleFile=true \
             -p:PublishTrimmed=false \
             -p:Version="$VER" \
-            -o "$OUT"
+            -o "dist/linux-${{ matrix.arch }}"
 
       - name: 打包
         run: |
@@ -178,32 +178,20 @@ jobs:
           mkdir -p "dist/$PKG"
           cp -r "dist/linux-$ARCH"/* "dist/$PKG/"
 
-          # 附上示例配置和说明
-          cp docker/.env.example "dist/$PKG/env.example" || true
-
           cat > "dist/$PKG/README.txt" << 'EOF'
-          SMSATBOX Linux 端
+          SMSATBOX Linux 服务端
+
+          这是服务端，直连模组，自带客户端功能（Web 界面）。
+          手机或其它设备连上来看数据。
 
           用法：
-            ./smsatbox --port /dev/ttyUSB0 --web-port 8899
-
-          可选参数：
-            --web-code <口令>    局域网访问口令
-            --server <地址>      上报到中心服务端
-            --token <令牌>       设备令牌
-            --no-web             不开启 Web
-            --help               查看全部参数
-
-          环境变量（Docker/systemd 用）：
-            SMSATBOX_SERIAL_PORT   串口设备
-            SMSATBOX_WEB_PORT      Web 端口
-            SMSATBOX_WEB_CODE      访问口令
-            SMSATBOX_SERVER_URL    上报地址
-            SMSATBOX_DEVICE_TOKEN  设备令牌
+            ./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 访问口令
 
           串口权限：
             sudo usermod -aG dialout $USER
             重新登录后生效
+
+          详细说明见 docs/使用说明.md
           EOF
 
           cd dist
@@ -216,10 +204,10 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # 3) 上报端
+  # 3) 轻量上报端
   # ---------------------------------------------------------------------------
   build-reporter:
-    name: 上报端
+    name: 上报端 (${{ matrix.arch }})
     needs: [prepare, test]
     runs-on: ubuntu-latest
     strategy:
@@ -240,10 +228,8 @@ jobs:
       - name: 发布
         run: |
           VER="${{ needs.prepare.outputs.version }}"
-          RID="${{ matrix.rid }}"
-
           dotnet publish src/SmsatBox.Reporter/SmsatBox.Reporter.csproj \
-            -c Release -r "$RID" --self-contained true \
+            -c Release -r "${{ matrix.rid }}" --self-contained true \
             -p:PublishSingleFile=true \
             -p:EnableCompressionInSingleFile=true \
             -p:PublishTrimmed=false \
@@ -262,20 +248,12 @@ jobs:
           cat > "dist/$PKG/README.txt" << 'EOF'
           SMSATBOX 上报端
 
-          只做一件事：把模组收到的消息推给中心服务端。
-          无界面、无端口、不存历史。
+          这是服务端的精简形态：直连模组，只上报，无界面无端口。
+          用于低配设备 7x24 长挂，把消息推给中心服务端。
 
           用法：
             ./smsatbox-reporter --server http://中心IP:8080 --token 设备令牌
 
-          可选：
-            --port <串口>    如 /dev/ttyUSB0
-            --name <名字>    设备显示名
-
-          环境变量：
-            SMSATBOX_SERVER_URL
-            SMSATBOX_DEVICE_TOKEN
-            SMSATBOX_SERIAL_PORT
           EOF
 
           cd dist
@@ -288,11 +266,73 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # 4) 发布 Release
+  # 4) Android 客户端（纯客户端，不含服务端功能）
+  # ---------------------------------------------------------------------------
+  build-android:
+    name: Android 客户端
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 准备签名密钥
+        id: key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，将使用 debug 签名"
+            echo "signed=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          mkdir -p legacy/android/keystore
+          echo "$KS_B64" | base64 -d > legacy/android/keystore/smsatbox.jks
+
+          SIZE=$(stat -c%s legacy/android/keystore/smsatbox.jks)
+          echo "密钥已恢复：$SIZE 字节"
+          echo "signed=true" >> $GITHUB_OUTPUT
+
+      - name: 构建 APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          cd legacy/android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: 重命名
+        run: |
+          VER="${{ needs.prepare.outputs.version }}"
+          SUFFIX=""
+          if [ "${{ steps.key.outputs.signed }}" != "true" ]; then
+            SUFFIX="-unsigned"
+          fi
+
+          mkdir -p dist
+          SRC=$(find legacy/android -name "*.apk" -path "*release*" | head -1)
+          cp "$SRC" "dist/smsatbox-android-$VER$SUFFIX.apk"
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 5) 发布 Release
   # ---------------------------------------------------------------------------
   release:
     name: 发布
-    needs: [prepare, build-windows, build-linux, build-reporter]
+    needs: [prepare, build-windows, build-linux, build-reporter, build-android]
     if: |
       startsWith(github.ref, 'refs/tags/v') ||
       github.event.inputs.force_release == 'true'
@@ -307,16 +347,14 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: 整理产物
+      - name: 整理
         run: |
           mkdir -p release
-          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) \
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' \) \
             -exec cp {} release/ \;
-
-          echo "=== 待发布 ==="
           ls -lh release/
 
-      - name: 计算校验和
+      - name: 校验和
         run: |
           cd release
           sha256sum * > SHA256SUMS.txt
@@ -328,45 +366,54 @@ jobs:
           cat > notes.md << EOF
           ## SMSATBOX v$VER
 
-          Windows 直连 ML307A-DSLN 4G 模组的短信 / 未接来电管理工具。
+          直连 ML307A-DSLN 4G 模组的短信 / 未接来电管理工具。
+
+          ### 先搞清楚：服务端和客户端
+
+          | | 服务端 | 客户端 |
+          | --- | --- | --- |
+          | 直连模组 | ✅ | ❌ |
+          | 能单独用 | ✅ | ❌ 必须连服务端 |
+          | 存数据 | ✅ | ❌ |
+
+          **Windows / Linux / Docker 都是服务端，且自带客户端功能（能看能操作）。**
+          **Android 是纯客户端，必须连一个服务端才有数据。**
 
           ### 下载
 
-          | 平台 | 文件 | 说明 |
+          | 平台 | 文件 | 类型 |
           | --- | --- | --- |
-          | **Windows** | \`smsatbox-windows-$VER.zip\` | 完整端：直连模组 + 桌面界面 |
-          | **Linux amd64** | \`smsatbox-linux-$VER-amd64.tar.gz\` | 完整端：直连模组 + Web 界面 |
-          | **Linux arm64** | \`smsatbox-linux-$VER-arm64.tar.gz\` | 同上，树莓派等 ARM 设备 |
-          | **上报端** | \`smsatbox-reporter-$VER-amd64.tar.gz\` | 只上报，无界面无端口 |
+          | **Windows** | \`smsatbox-windows-$VER.zip\` | 服务端 + 客户端 |
+          | **Linux amd64** | \`smsatbox-linux-$VER-amd64.tar.gz\` | 服务端 + 客户端 |
+          | **Linux arm64** | \`smsatbox-linux-$VER-arm64.tar.gz\` | 服务端 + 客户端 |
+          | **上报端** | \`smsatbox-reporter-$VER-*.tar.gz\` | 服务端精简形态 |
+          | **Android** | \`smsatbox-android-$VER*.apk\` | 纯客户端 |
 
           ### 快速开始
 
-          **Windows**：解压后双击 \`SMSATBOX.exe\`，自动识别模组。
+          **Windows**：解压运行 \`SMSATBOX.exe\`，自动识别模组，直接能用。
 
           **Linux**：
           \`\`\`bash
           tar -xzf smsatbox-linux-$VER-amd64.tar.gz
           cd smsatbox-linux-$VER-amd64
-          sudo usermod -aG dialout \$USER   # 串口权限，重新登录生效
+          sudo usermod -aG dialout \$USER
           ./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 你的口令
           \`\`\`
-          手机同 WiFi 访问 \`http://<本机IP>:8899\`。
 
-          **Docker**（中心服务端）：
-          \`\`\`bash
-          docker run -d --name smsatbox-server -p 8080:8080 \\
-            -e ADMIN_PASSWORD='强密码' \\
-            -v smsatbox-data:/data \\
-            beibing173/smsatbox-server:latest
-          \`\`\`
+          **Android**：安装 APK，填服务端地址和访问口令。
+
+          > 所有 Linux 产物都是单文件自包含，目标机不需要装 .NET 运行时。
+
+          ### ⚠ 关于 Android 签名
+
+          旧版签名密钥因密码泄露已整体废弃。从本版开始使用新密钥，
+          **从旧版升级需要先卸载旧版再装新版**。之后版本可正常覆盖安装。
 
           ### 校验
 
           见 \`SHA256SUMS.txt\`。
-
-          > 单文件自包含，目标机不需要装 .NET 运行时。
           EOF
-          cat notes.md
 
       - name: 创建 Release
         uses: softprops/action-gh-release@v2
@@ -377,17 +424,14 @@ jobs:
           files: |
             release/*.zip
             release/*.tar.gz
+            release/*.apk
             release/SHA256SUMS.txt
-          draft: false
-          prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 汇总
         run: |
           echo "## 发布完成" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "版本：\`${{ needs.prepare.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| 产物 |" >> $GITHUB_STEP_SUMMARY
           echo "| --- |" >> $GITHUB_STEP_SUMMARY

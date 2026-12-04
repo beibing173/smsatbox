@@ -33,9 +33,19 @@ android/*.keystore
 android/version.properties
 
 # ---- 签名密钥 ----
-# 原始 keystore 不进仓库，但 base64 版本要进（CI 解码后保证签名一致）
-# APK 签名证书本身就是公开可见的，不是秘密
-!release-keys/smsatbox-keystore.b64
+# 绝对不能入库的东西：
+#   · 原始 keystore 文件
+#   · 它的 base64 版本（以前存过，已因密码泄露整体废弃）
+#   · 任何形式的密码
+#
+# 正式密钥只放 GitHub Secrets：
+#   ANDROID_KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD
+keystore/
+*.jks
+*.keystore
+*.p12
+release-keys/
+*.b64
 
 # ---- ESP32 / PlatformIO ----
 esp32/.pio/
