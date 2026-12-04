@@ -197,4 +197,7 @@ dotnet run --project tests/SmsatBox.Test -c Release
 
 ## 许可证
 
-个人使用。模组驱动见 `temp.qudong/`（不入库）。  MIT
+[MIT](LICENSE)
+
+`drivers/` 目录下的模组驱动和官方文档由中移物联网提供，版权归其所有，
+不适用 MIT 许可，仅作硬件驱动用途分发。
