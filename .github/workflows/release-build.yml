@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 #  SMSATBOX —— 全平台构建与发布
 #  ------------------------------------------------------------------------------
 #  产物矩阵（对应「全部平铺」的要求）：
@@ -502,7 +502,8 @@ jobs:
       - name: 整理
         run: |
           mkdir -p release
-          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' \) \
+          # 注意 *.exe 是安装包，也要收进来
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' -o -name 'setup-*.exe' \) \
             -exec cp {} release/ \;
           ls -lh release/
 
@@ -608,6 +609,7 @@ jobs:
             release/*.zip
             release/*.tar.gz
             release/*.apk
+            release/smsatbox-setup-*.exe
             release/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
