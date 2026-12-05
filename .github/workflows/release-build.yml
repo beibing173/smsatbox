@@ -170,19 +170,20 @@ jobs:
 
           foreach ($arch in @("win-x64", "win-x86", "win-arm64")) {
             $suffix = if ($arch -eq "win-x64") { "" } else { "-" + ($arch -replace "win-","") }
-            $archName = switch ($arch) {
-              "win-x64"   { "x64" }
-              "win-x86"   { "x86" }
-              "win-arm64" { "ARM64" }
+            $archAllowed = switch ($arch) {
+              "win-x64"   { "x64compatible" }
+              "win-x86"   { "x86compatible" }
+              "win-arm64" { "arm64" }
             }
+            $install64 = if ($arch -eq "win-x64") { "x64compatible" } else { "" }
 
+            # 路径以 installer/ 为基准，所以是 ..\dist\exe\<arch>
             & $iscc `
               "/DMyAppVersion=$ver" `
-              "/DMySourceDir=dist\exe\$arch" `
+              "/DMySourceDir=..\dist\exe\$arch" `
               "/DMyOutputBaseFilename=smsatbox-setup-$ver$suffix" `
-              "/DMyArchName=$archName" `
-              "/DMyArchitecturesAllowed=$archName" `
-              "/DMyArchitecturesInstallIn64BitMode=$($arch -eq 'win-x64' ? 'x64compatible' : '')" `
+              "/DMyArchitecturesAllowed=$archAllowed" `
+              "/DMyArchitecturesInstallIn64BitMode=$install64" `
               "installer\smsatbox.iss"
 
             if ($LASTEXITCODE -ne 0) { Write-Error "安装包 $arch 构建失败"; exit 1 }

@@ -3,12 +3,17 @@
   <PropertyGroup>
     <!--
       双目标：
-        net8.0          跨平台版本（Linux 上报端用这个）
-        net8.0-windows  Windows 版本，带 WinForms 配置窗口
+        net8.0         跨平台版本（Linux 上报端）
+        net8.0-windows Windows 版本，带 WinForms 配置窗口
 
-      这样 Linux 构建不会拖进 WinForms 依赖。
+      重要：TargetFrameworks 只在 Windows 上包含 net8.0-windows。
+      否则在 Linux runner 上 restore 会尝试解析 Windows 桌面包并失败
+      （NETSDK1100: To build a project targeting Windows on this operating
+      system, set the EnableWindowsTargeting property to true）。
     -->
-    <TargetFrameworks>net8.0;net8.0-windows</TargetFrameworks>
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">net8.0;net8.0-windows</TargetFrameworks>
+
     <RootNamespace>SmsatBox.Reporter</RootNamespace>
     <AssemblyName>smsatbox-reporter</AssemblyName>
     <Nullable>enable</Nullable>
