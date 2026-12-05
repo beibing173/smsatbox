@@ -110,6 +110,9 @@ class SettingsFragment : Fragment() {
 
         binding.updateButton.setOnClickListener { checkUpdate() }
         binding.logoutButton.setOnClickListener { confirmLogout() }
+
+        // 上次崩溃日志（只在真有记录时显示按钮）
+        setupCrashLog()
     }
 
     // ------------------------------------------------------------------
@@ -217,6 +220,50 @@ class SettingsFragment : Fragment() {
     }
 
     // ------------------------------------------------------------------
+
+    /**
+     * 上次崩溃日志。
+     *
+     * 只有真的存在 <files>/crash/last-crash.txt 时才显示按钮 ——
+     * 没崩溃过的人看不到这个入口，不会困惑。
+     */
+    private fun setupCrashLog() {
+        val btn = binding.crashLogButton
+        val file = java.io.File(requireContext().filesDir, "crash/last-crash.txt")
+
+        if (!file.exists()) {
+            btn.visibility = android.view.View.GONE
+            return
+        }
+
+        btn.visibility = android.view.View.VISIBLE
+        btn.setOnClickListener {
+            val text = try {
+                file.readText()
+            } catch (e: Throwable) {
+                getString(R.string.crash_none)
+            }
+
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.crash_dialog_title))
+                .setMessage(text)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton(getString(R.string.crash_dialog_copy)) { _, _ ->
+                    val cm = requireContext()
+                        .getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                    cm.setPrimaryClip(
+                        android.content.ClipData.newPlainText("crash", text)
+                    )
+                    showSnack(getString(R.string.crash_dialog_copy) + " ✓")
+                }
+                .setNegativeButton(R.string.crash_clear) { _, _ ->
+                    file.delete()
+                    btn.visibility = android.view.View.GONE
+                }
+                .show()
+        }
+    }
 
     private fun confirmLogout() {
         MaterialAlertDialogBuilder(requireContext())

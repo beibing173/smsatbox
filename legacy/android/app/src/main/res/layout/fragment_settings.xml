@@ -343,7 +343,18 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ⑥ 退出登录（error 色） -->
+            <!-- ⑥ 诊断：上次崩溃日志（只在真有崩溃记录时显示） -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/crashLogButton"
+                style="@style/Widget.SMSATBox.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_height"
+                android:layout_marginTop="@dimen/space_4"
+                android:text="@string/settings_crash_log"
+                android:visibility="gone"
+                app:cornerRadius="@dimen/corner_small" />
+
+            <!-- ⑦ 退出登录（error 色） -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/logoutButton"
                 style="@style/Widget.SMSATBox.Button.Danger"
