@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using SmsatBox.Core.App;
 using SmsatBox.Core.Modem;
@@ -48,18 +48,28 @@ internal static class Program
 
         _cfg = ReporterConfig.Load(args);
 
-        Banner();
-
-        // 必填校验：没有服务端地址就没有意义
+        // 没有给上报地址时：
+        //   Windows → 弹配置窗口，用户填完直接跑
+        //   其他平台 → 打印用法
         if (string.IsNullOrWhiteSpace(_cfg.ServerUrl))
         {
-            Console.WriteLine("✗ 缺少上报地址");
-            Console.WriteLine();
-            Console.WriteLine("  用法：smsatbox-reporter --server http://1.2.3.4:8080 --token 你的令牌");
-            Console.WriteLine("  或者设置环境变量 SMSATBOX_SERVER_URL / SMSATBOX_DEVICE_TOKEN");
-            Console.WriteLine();
-            return 2;
+            var fromWindow = TryShowConfigWindow();
+
+            if (fromWindow is null)
+            {
+                Console.WriteLine("✗ 缺少上报地址");
+                Console.WriteLine();
+                Console.WriteLine("  用法：smsatbox-reporter --server http://1.2.3.4:8080 --token 你的令牌");
+                Console.WriteLine("  或者设置环境变量 SMSATBOX_SERVER_URL / SMSATBOX_DEVICE_TOKEN");
+                Console.WriteLine();
+                return 2;
+            }
+
+            _cfg = fromWindow;
+            _cfg.Save();
         }
+
+        Banner();
 
         if (string.IsNullOrWhiteSpace(_cfg.DeviceToken))
         {
@@ -93,6 +103,39 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// 尝试弹出配置窗口。
+    ///
+    /// 只在 Windows 上有窗口；其他平台返回 null 走命令行。
+    /// </summary>
+#if WINDOWS
+    private static ReporterConfig? TryShowConfigWindow()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+
+        try
+        {
+            var result = ConfigWindow.Show(_cfg);
+
+            if (result is not null)
+            {
+                Console.WriteLine($"配置已保存：{result.ServerUrl}");
+            }
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("配置窗口打开失败：" + ex.Message);
+            return null;
+        }
+    }
+#else
+    /// <summary>非 Windows 平台没有配置窗口。</summary>
+    private static ReporterConfig? TryShowConfigWindow() => null;
+#endif
+
+    /// <summary>弹出配置窗口。</summary>
     private static int Run()
     {
         // 上报端不存历史，用内存库即可
@@ -261,6 +304,33 @@ internal sealed class ReporterConfig
     {
         var v = Environment.GetEnvironmentVariable(name);
         if (!string.IsNullOrWhiteSpace(v)) setter(v);
+    }
+
+    /// <summary>
+    /// 保存配置到 reporter.json。
+    ///
+    /// 存到程序所在目录 —— 上报端常做成随U盘/拷贝即用的绿色程序，
+    /// 存到用户目录反而找不到。
+    /// </summary>
+    public void Save(string? path = null)
+    {
+        path ??= "reporter.json";
+
+        try
+        {
+            // 尽量写到 exe 同目录
+            var exeDir = AppContext.BaseDirectory;
+
+            if (!string.IsNullOrEmpty(exeDir) && Directory.Exists(exeDir))
+                path = Path.Combine(exeDir, path);
+
+            File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOpt));
+            Console.WriteLine($"配置已写入 {path}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("配置保存失败：" + ex.Message);
+        }
     }
 
     private static string? GetArg(string[] args, string name)

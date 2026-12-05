@@ -1,20 +1,38 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <!--
+      双目标：
+        net8.0          跨平台版本（Linux 上报端用这个）
+        net8.0-windows  Windows 版本，带 WinForms 配置窗口
+
+      这样 Linux 构建不会拖进 WinForms 依赖。
+    -->
+    <TargetFrameworks>net8.0;net8.0-windows</TargetFrameworks>
     <RootNamespace>SmsatBox.Reporter</RootNamespace>
     <AssemblyName>smsatbox-reporter</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <NoWarn>$(NoWarn);CA1416</NoWarn>
 
-    <Version>3.0.0</Version>
-    <AssemblyName>smsatbox-reporter</AssemblyName>
+    <Version>3.0.2</Version>
     <Product>SMSATBOX Reporter</Product>
-    <Description>SMSATBOX 上报端：只上报，无界面无端口</Description>
+    <Description>SMSATBOX 上报端：直连模组，只上报，无界面</Description>
+  </PropertyGroup>
+
+  <!-- Windows 目标启用 WinForms -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationDefaultFont>Microsoft YaHei UI, 9pt</ApplicationDefaultFont>
+    <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+
+  <!-- 非 Windows 目标是控制台程序 -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>

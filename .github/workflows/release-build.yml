@@ -1,22 +1,30 @@
 # ==============================================================================
-#  SMSATBOX —— 构建与发布
+#  SMSATBOX —— 全平台构建与发布
 #  ------------------------------------------------------------------------------
-#  触发：push 到 main / push tag v* / 手动
+#  产物矩阵（对应「全部平铺」的要求）：
 #
-#  产物：
-#    1. smsatbox-windows-{ver}.zip        Windows 服务端（含客户端功能）
-#    2. smsatbox-linux-{ver}-amd64.tar.gz Linux 服务端（amd64）
-#    3. smsatbox-linux-{ver}-arm64.tar.gz Linux 服务端（arm64）
-#    4. smsatbox-reporter-{ver}-*.tar.gz  轻量上报端
-#    5. Android APK                       纯客户端
+#  Windows 服务端（含客户端功能）
+#    · win-x64     64 位主流
+#    · win-x86     32 位老机器
+#    · win-arm64   ARM64 设备
+#    · 安装包       上述三种各一个 setup.exe
 #
-#  Android 签名说明：
-#    密钥和密码全部从 GitHub Secrets 读取，仓库内不含任何密钥材料。
-#       ANDROID_KEYSTORE_BASE64   密钥的 base64
-#       KEYSTORE_PASSWORD         密钥库密码
-#       KEY_PASSWORD              密钥密码（PKCS12 下与上面相同）
-#       KEY_ALIAS                 别名，默认 smsatbox
-#    没配这些 Secret 时，Android 会用 debug 签名构建，产物标记为 unsigned。
+#  Linux 服务端（含客户端功能）
+#    · linux-x64   64 位
+#    · linux-arm64 ARM64
+#    · linux-arm   ARM32（.NET 8 支持，Linux x86-32 已不支持）
+#
+#  上报端（只上报，无 Web）
+#    · Windows x64 / x86（带配置窗口）
+#    · Linux x64 / arm64 / arm
+#
+#  Android 客户端（纯客户端）
+#    · 单个 APK 自动兼容 32/64 位（无 native 代码，不需要拆 ABI）
+#
+#  Docker 中心服务端
+#    · amd64 + arm64
+#
+#  版本号：tag 触发用 tag，否则用 csproj 里的版本
 # ==============================================================================
 name: Build & Release
 
@@ -45,20 +53,21 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
-      is_tag: ${{ steps.ver.outputs.is_tag }}
     steps:
       - uses: actions/checkout@v4
 
       - name: 读版本号
         id: ver
         run: |
-          VER="3.0.0"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VER="${GITHUB_REF#refs/tags/v}"
-            echo "is_tag=true" >> $GITHUB_OUTPUT
           else
-            echo "is_tag=false" >> $GITHUB_OUTPUT
+            VER=$(grep -oP '(?<=<Version>)[^<]+' src/SmsatBox.Core/SmsatBox.Core.csproj | head -1)
           fi
+
+          # 兜底
+          [ -z "$VER" ] && VER="3.0.2"
+
           echo "version=$VER" >> $GITHUB_OUTPUT
           echo "版本：$VER"
 
@@ -82,7 +91,7 @@ jobs:
         run: dotnet run --project tests/SmsatBox.Test -c Release --no-build -- --no-hw
 
   # ---------------------------------------------------------------------------
-  # 1) Windows 服务端
+  # 1) Windows 服务端：三架构 + 安装包
   # ---------------------------------------------------------------------------
   build-windows:
     name: Windows 服务端
@@ -95,49 +104,100 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: 发布单文件 EXE
+      - name: 安装 Inno Setup
+        run: |
+          choco install innosetup -y --no-progress
+          echo "C:\Program Files (x86)\Inno Setup 6" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: 构建三个架构
         shell: pwsh
         run: |
           $ver = "${{ needs.prepare.outputs.version }}"
 
-          dotnet publish src/SmsatBox.Ui/SmsatBox.Ui.csproj `
-            -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:PublishTrimmed=false `
-            -p:Version=$ver `
-            -p:AssemblyVersion="$ver.0" `
-            -p:FileVersion="$ver.0" `
-            -o dist/win
+          foreach ($arch in @("win-x64", "win-x86", "win-arm64")) {
+            Write-Host "=== 构建 $arch ==="
 
-          if (-not (Test-Path "dist/win/SMSATBOX.exe")) {
-            Write-Error "没有产出 SMSATBOX.exe"
+            dotnet publish src/SmsatBox.Ui/SmsatBox.Ui.csproj `
+              -c Release -r $arch --self-contained true `
+              -p:PublishSingleFile=true `
+              -p:EnableCompressionInSingleFile=true `
+              -p:PublishTrimmed=false `
+              -p:Version=$ver `
+              -p:AssemblyVersion="$ver.0" `
+              -p:FileVersion="$ver.0" `
+              -o "dist/exe/$arch"
+
+            if (-not (Test-Path "dist/exe/$arch/SMSATBOX.exe")) {
+              Write-Error "$arch 没有产出 SMSATBOX.exe"
+              exit 1
+            }
+
+            $size = [math]::Round((Get-Item "dist/exe/$arch/SMSATBOX.exe").Length / 1MB, 1)
+            Write-Host "$arch -> $size MB"
+          }
+
+      - name: 打包绿色版
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.prepare.outputs.version }}"
+
+          foreach ($arch in @("win-x64", "win-x86", "win-arm64")) {
+            $suffix = if ($arch -eq "win-x64") { "" } else { "-" + ($arch -replace "win-","") }
+            $out = "dist/pack/smsatbox-windows-$ver$suffix"
+
+            New-Item -ItemType Directory -Force -Path $out | Out-Null
+            Copy-Item "dist/exe/$arch/*" $out -Recurse
+            Copy-Item "docs/使用说明.md" $out -ErrorAction SilentlyContinue
+            Copy-Item "docs/架构说明.md" $out -ErrorAction SilentlyContinue
+
+            Compress-Archive -Path "$out/*" `
+              -DestinationPath "dist/smsatbox-windows-$ver$suffix.zip" -Force
+
+            Get-Item "dist/smsatbox-windows-$ver$suffix.zip" |
+              Select-Object @{N='Name';E={$_.Name}}, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}
+          }
+
+      - name: 生成安装包
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.prepare.outputs.version }}"
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+
+          if (-not (Test-Path $iscc)) {
+            Write-Error "找不到 Inno Setup"
             exit 1
           }
 
-      - name: 打包
-        shell: pwsh
-        run: |
-          $ver = "${{ needs.prepare.outputs.version }}"
-          $out = "dist/smsatbox-windows-$ver"
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          foreach ($arch in @("win-x64", "win-x86", "win-arm64")) {
+            $suffix = if ($arch -eq "win-x64") { "" } else { "-" + ($arch -replace "win-","") }
+            $archName = switch ($arch) {
+              "win-x64"   { "x64" }
+              "win-x86"   { "x86" }
+              "win-arm64" { "ARM64" }
+            }
 
-          Copy-Item "dist/win/*" $out -Recurse
-          Copy-Item "docs/使用说明.md" $out -ErrorAction SilentlyContinue
-          Copy-Item "docs/架构说明.md" $out -ErrorAction SilentlyContinue
+            & $iscc `
+              "/DMyAppVersion=$ver" `
+              "/DMySourceDir=dist\exe\$arch" `
+              "/DMyOutputBaseFilename=smsatbox-setup-$ver$suffix" `
+              "/DMyArchName=$archName" `
+              "/DMyArchitecturesAllowed=$archName" `
+              "/DMyArchitecturesInstallIn64BitMode=$($arch -eq 'win-x64' ? 'x64compatible' : '')" `
+              "installer\smsatbox.iss"
 
-          Compress-Archive -Path "$out/*" -DestinationPath "dist/smsatbox-windows-$ver.zip" -Force
-          Get-Item "dist/smsatbox-windows-$ver.zip" |
-            Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}
+            if ($LASTEXITCODE -ne 0) { Write-Error "安装包 $arch 构建失败"; exit 1 }
+          }
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/smsatbox-windows-*.zip
+          path: |
+            dist/smsatbox-windows-*.zip
+            dist/smsatbox-setup-*.exe
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # 2) Linux 服务端
+  # 2) Linux 服务端：三架构
   # ---------------------------------------------------------------------------
   build-linux:
     name: Linux 服务端 (${{ matrix.arch }})
@@ -151,6 +211,9 @@ jobs:
             rid: linux-x64
           - arch: arm64
             rid: linux-arm64
+          - arch: arm32
+            rid: linux-arm
+            note: "ARM32（树莓派 2/3 等老设备）"
     steps:
       - uses: actions/checkout@v4
 
@@ -182,7 +245,6 @@ jobs:
           SMSATBOX Linux 服务端
 
           这是服务端，直连模组，自带客户端功能（Web 界面）。
-          手机或其它设备连上来看数据。
 
           用法：
             ./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 访问口令
@@ -204,10 +266,10 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # 3) 轻量上报端
+  # 3) 上报端：Windows + Linux 全架构
   # ---------------------------------------------------------------------------
-  build-reporter:
-    name: 上报端 (${{ matrix.arch }})
+  build-reporter-linux:
+    name: 上报端 Linux (${{ matrix.arch }})
     needs: [prepare, test]
     runs-on: ubuntu-latest
     strategy:
@@ -218,6 +280,8 @@ jobs:
             rid: linux-x64
           - arch: arm64
             rid: linux-arm64
+          - arch: arm32
+            rid: linux-arm
     steps:
       - uses: actions/checkout@v4
 
@@ -229,7 +293,7 @@ jobs:
         run: |
           VER="${{ needs.prepare.outputs.version }}"
           dotnet publish src/SmsatBox.Reporter/SmsatBox.Reporter.csproj \
-            -c Release -r "${{ matrix.rid }}" --self-contained true \
+            -c Release -f net8.0 -r "${{ matrix.rid }}" --self-contained true \
             -p:PublishSingleFile=true \
             -p:EnableCompressionInSingleFile=true \
             -p:PublishTrimmed=false \
@@ -248,8 +312,7 @@ jobs:
           cat > "dist/$PKG/README.txt" << 'EOF'
           SMSATBOX 上报端
 
-          这是服务端的精简形态：直连模组，只上报，无界面无端口。
-          用于低配设备 7x24 长挂，把消息推给中心服务端。
+          服务端的精简形态：直连模组，只上报，无界面无端口。
 
           用法：
             ./smsatbox-reporter --server http://中心IP:8080 --token 设备令牌
@@ -261,12 +324,74 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: reporter-${{ matrix.arch }}
+          name: reporter-linux-${{ matrix.arch }}
           path: dist/smsatbox-reporter-*.tar.gz
           retention-days: 7
 
+  build-reporter-windows:
+    name: 上报端 Windows (${{ matrix.arch }})
+    needs: [prepare, test]
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            rid: win-x64
+          - arch: x86
+            rid: win-x86
+          - arch: arm64
+            rid: win-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: 发布
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.prepare.outputs.version }}"
+
+          dotnet publish src/SmsatBox.Reporter/SmsatBox.Reporter.csproj `
+            -c Release -f net8.0-windows -r ${{ matrix.rid }} --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:PublishTrimmed=false `
+            -p:Version=$ver `
+            -o "dist/rep-${{ matrix.arch }}"
+
+      - name: 打包
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.prepare.outputs.version }}"
+          $arch = "${{ matrix.arch }}"
+          $out = "dist/smsatbox-reporter-windows-$ver-$arch"
+
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item "dist/rep-$arch/*" $out -Recurse
+
+          @"
+          SMSATBOX 上报端（Windows $arch）
+
+          双击 smsatbox-reporter.exe 会弹出配置窗口，填上报地址和令牌即可。
+
+          也可以用命令行：
+            smsatbox-reporter.exe --server http://中心IP:8080 --token 设备令牌
+          "@ | Set-Content "$out/README.txt" -Encoding UTF8
+
+          Compress-Archive -Path "$out/*" `
+            -DestinationPath "dist/smsatbox-reporter-windows-$ver-$arch.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reporter-windows-${{ matrix.arch }}
+          path: dist/smsatbox-reporter-windows-*.zip
+          retention-days: 7
+
   # ---------------------------------------------------------------------------
-  # 4) Android 客户端（纯客户端，不含服务端功能）
+  # 4) Android 客户端（单 APK 兼容 32/64 位）
   # ---------------------------------------------------------------------------
   build-android:
     name: Android 客户端
@@ -293,15 +418,11 @@ jobs:
 
           mkdir -p legacy/android/keystore
           echo "$KS_B64" | base64 -d > legacy/android/keystore/smsatbox.jks
-
-          SIZE=$(stat -c%s legacy/android/keystore/smsatbox.jks)
-          echo "密钥已恢复：$SIZE 字节"
+          echo "密钥已恢复：$(stat -c%s legacy/android/keystore/smsatbox.jks) 字节"
           echo "signed=true" >> $GITHUB_OUTPUT
 
       - name: 准备 Android SDK
         run: |
-          # GitHub 的 ubuntu-latest runner 自带 Android SDK，只需补装组件。
-          # 不用 setup-android action —— 它会尝试装 'tools' 包并失败。
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
@@ -311,12 +432,7 @@ jobs:
             yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
             "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || \
               echo "::warning::SDK 组件安装有警告，继续构建"
-          else
-            echo "::error::找不到 sdkmanager"
-            exit 1
           fi
-
-          ls "$SDK/platforms" 2>/dev/null || true
 
       - name: 缓存 Gradle
         uses: actions/cache@v4
@@ -334,11 +450,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          # 仓库里没有 gradlew（包装器不入库），直接下载 Gradle 二进制
           wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip -O /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /opt
           export PATH="/opt/gradle-8.9/bin:$PATH"
-
           gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: 重命名
@@ -352,8 +466,7 @@ jobs:
           mkdir -p dist
           SRC=$(find legacy/android -name "*.apk" -path "*release*" | head -1)
           if [ -z "$SRC" ]; then
-            echo "::error::没找到构建出的 APK"
-            find legacy/android -name "*.apk"
+            echo "::error::没找到 APK"
             exit 1
           fi
           cp "$SRC" "dist/smsatbox-android-$VER$SUFFIX.apk"
@@ -366,11 +479,11 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # 5) 发布 Release
+  # 5) 发布
   # ---------------------------------------------------------------------------
   release:
     name: 发布
-    needs: [prepare, build-windows, build-linux, build-reporter, build-android]
+    needs: [prepare, build-windows, build-linux, build-reporter-linux, build-reporter-windows, build-android]
     if: |
       startsWith(github.ref, 'refs/tags/v') ||
       github.event.inputs.force_release == 'true'
@@ -396,7 +509,6 @@ jobs:
         run: |
           cd release
           sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
 
       - name: 生成说明
         run: |
@@ -414,22 +526,49 @@ jobs:
           | 能单独用 | ✅ | ❌ 必须连服务端 |
           | 存数据 | ✅ | ❌ |
 
-          **Windows / Linux / Docker 都是服务端，且自带客户端功能（能看能操作）。**
+          **Windows / Linux / Docker 都是服务端，且自带客户端功能。**
           **Android 是纯客户端，必须连一个服务端才有数据。**
 
           ### 下载
 
-          | 平台 | 文件 | 类型 |
+          #### Windows 服务端（含客户端功能）
+
+          | 架构 | 绿色版 | 安装包 | 说明 |
+          | --- | --- | --- | --- |
+          | **64 位**（主流） | \`smsatbox-windows-$VER.zip\` | \`smsatbox-setup-$VER.exe\` | 绝大多数电脑选这个 |
+          | **32 位** | \`smsatbox-windows-$VER-x86.zip\` | \`smsatbox-setup-$VER-x86.exe\` | 老电脑 |
+          | **ARM64** | \`smsatbox-windows-$VER-arm64.zip\` | \`smsatbox-setup-$VER-arm64.exe\` | Surface Pro X 等 |
+
+          #### Linux 服务端（含客户端功能）
+
+          | 架构 | 文件 | 说明 |
           | --- | --- | --- |
-          | **Windows** | \`smsatbox-windows-$VER.zip\` | 服务端 + 客户端 |
-          | **Linux amd64** | \`smsatbox-linux-$VER-amd64.tar.gz\` | 服务端 + 客户端 |
-          | **Linux arm64** | \`smsatbox-linux-$VER-arm64.tar.gz\` | 服务端 + 客户端 |
-          | **上报端** | \`smsatbox-reporter-$VER-*.tar.gz\` | 服务端精简形态 |
-          | **Android** | \`smsatbox-android-$VER*.apk\` | 纯客户端 |
+          | **x86-64** | \`smsatbox-linux-$VER-amd64.tar.gz\` | 普通服务器 |
+          | **ARM64** | \`smsatbox-linux-$VER-arm64.tar.gz\` | 树莓派 4/5 |
+          | **ARM32** | \`smsatbox-linux-$VER-arm32.tar.gz\` | 树莓派 2/3 |
+
+          #### 上报端（只上报，无界面）
+
+          | 平台 | 文件 |
+          | --- | --- |
+          | Windows 64 位 | \`smsatbox-reporter-windows-$VER-x64.zip\` |
+          | Windows 32 位 | \`smsatbox-reporter-windows-$VER-x86.zip\` |
+          | Windows ARM64 | \`smsatbox-reporter-windows-$VER-arm64.zip\` |
+          | Linux x86-64 | \`smsatbox-reporter-$VER-amd64.tar.gz\` |
+          | Linux ARM64 | \`smsatbox-reporter-$VER-arm64.tar.gz\` |
+          | Linux ARM32 | \`smsatbox-reporter-$VER-arm32.tar.gz\` |
+
+          > Windows 上报端双击会弹出配置窗口，填地址就行。
+
+          #### Android 客户端
+
+          | 文件 | 说明 |
+          | --- | --- |
+          | \`smsatbox-android-$VER.apk\` | 单个 APK 自动兼容 32/64 位 |
 
           ### 快速开始
 
-          **Windows**：解压运行 \`SMSATBOX.exe\`，自动识别模组，直接能用。
+          **Windows**：下载对应架构的安装包或绿色版，装完直接双击。
 
           **Linux**：
           \`\`\`bash
@@ -439,14 +578,19 @@ jobs:
           ./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 你的口令
           \`\`\`
 
-          **Android**：安装 APK，填服务端地址和访问口令。
+          **Android**：安装 APK，填服务端地址和口令。
 
-          > 所有 Linux 产物都是单文件自包含，目标机不需要装 .NET 运行时。
+          > Linux 产物都是单文件自包含，目标机不需要装 .NET 运行时。
 
-          ### ⚠ 关于 Android 签名
+          ### 关于 32 位 Linux
 
-          旧版签名密钥因密码泄露已整体废弃。从本版开始使用新密钥，
-          **从旧版升级需要先卸载旧版再装新版**。之后版本可正常覆盖安装。
+          .NET 8 已不支持 Linux x86-32，所以 Linux 只有 ARM32 没有 x86-32。
+          Windows 32 位（x86）正常支持。
+
+          ### ⚠ Android 签名
+
+          旧签名密钥因泄露已废弃。从 v3.0.1 起用新密钥，
+          **从更早版本升级需先卸载**。
 
           ### 校验
 
@@ -471,6 +615,10 @@ jobs:
         run: |
           echo "## 发布完成" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| 产物 |" >> $GITHUB_STEP_SUMMARY
-          echo "| --- |" >> $GITHUB_STEP_SUMMARY
-          ls release/ | sed 's/^/| `&` |/' >> $GITHUB_STEP_SUMMARY
+          echo "| 产物 | 大小 |" >> $GITHUB_STEP_SUMMARY
+          echo "| --- | --- |" >> $GITHUB_STEP_SUMMARY
+          cd release
+          ls -1 | while read f; do
+            sz=$(du -h "$f" | cut -f1)
+            echo "| \`$f\` | $sz |" >> $GITHUB_STEP_SUMMARY
+          done

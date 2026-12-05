@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -9,8 +9,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SMSATBOX</AssemblyName>
     <RootNamespace>SmsatBox.Ui</RootNamespace>
-    <ApplicationIcon></ApplicationIcon>
-    <Version>2.1.0</Version>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>3.0.2</Version>
     <AssemblyVersion>2.1.0.0</AssemblyVersion>
     <FileVersion>2.1.0.0</FileVersion>
     <Product>SMSATBOX</Product>
