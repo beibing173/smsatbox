@@ -549,10 +549,23 @@ jobs:
       - name: 生成说明
         run: |
           VER="${{ needs.prepare.outputs.version }}"
+          REPO="${{ github.repository }}"
+          TAG="${{ github.ref_name }}"
+
+          # GitHub Release 的下载地址格式（固定，不需要 API）
+          BASE="https://github.com/$REPO/releases/download/$TAG"
+
+          # 生成可点击的下载链接
+          DL() {
+            echo "[$1]($BASE/$1)"
+          }
+
           cat > notes.md << EOF
           ## SMSATBOX v$VER
 
           直连 ML307A-DSLN 4G 模组的短信 / 未接来电管理工具。
+
+          ---
 
           ### 先搞清楚：服务端和客户端
 
@@ -562,82 +575,131 @@ jobs:
           | 能单独用 | ✅ | ❌ 必须连服务端 |
           | 存数据 | ✅ | ❌ |
 
-          **Windows / Linux / Docker 都是服务端，且自带客户端功能。**
+          **Windows / Linux / Docker 都是服务端，且自带客户端功能（能看能操作）。**
+
           **Android 是纯客户端，必须连一个服务端才有数据。**
 
-          ### 下载
+          ---
 
-          #### Windows 服务端（含客户端功能）
+          ## 📥 下载
 
-          | 架构 | 绿色版 | 安装包 | 说明 |
+          ### 🖥️ Windows 服务端（含客户端功能）
+
+          点文件名直接下载。
+
+          | 架构 | 安装包（推荐） | 绿色版 |
+          | --- | --- | --- |
+          | **64 位**<br>绝大多数电脑 | $(DL smsatbox-setup-$VER.exe) | $(DL smsatbox-windows-$VER.zip) |
+          | **32 位**<br>老电脑 | $(DL smsatbox-setup-$VER-x86.exe) | $(DL smsatbox-windows-$VER-x86.zip) |
+          | **ARM64**<br>Surface Pro X 等 | $(DL smsatbox-setup-$VER-arm64.exe) | $(DL smsatbox-windows-$VER-arm64.zip) |
+
+          > 安装包：会自动创建快捷方式、可选开机自启、有卸载入口。
+          > 绿色版：解压双击 exe 即可，不需要安装。
+
+          ### 📡 上报端（只上报，无界面）
+
+          适合低配设备 7×24 长挂，把消息推给中心服务端。
+
+          | 平台 | 架构 | 安装包 | 绿色版 |
           | --- | --- | --- | --- |
-          | **64 位**（主流） | \`smsatbox-windows-$VER.zip\` | \`smsatbox-setup-$VER.exe\` | 绝大多数电脑选这个 |
-          | **32 位** | \`smsatbox-windows-$VER-x86.zip\` | \`smsatbox-setup-$VER-x86.exe\` | 老电脑 |
-          | **ARM64** | \`smsatbox-windows-$VER-arm64.zip\` | \`smsatbox-setup-$VER-arm64.exe\` | Surface Pro X 等 |
+          | **Windows** | 64 位 | $(DL smsatbox-reporter-setup-$VER.exe) | $(DL smsatbox-reporter-windows-$VER-x64.zip) |
+          | **Windows** | 32 位 | $(DL smsatbox-reporter-setup-$VER-x86.exe) | $(DL smsatbox-reporter-windows-$VER-x86.zip) |
+          | **Windows** | ARM64 | $(DL smsatbox-reporter-setup-$VER-arm64.exe) | $(DL smsatbox-reporter-windows-$VER-arm64.zip) |
+          | **Linux** | x86-64 | — | $(DL smsatbox-reporter-$VER-amd64.tar.gz) |
+          | **Linux** | ARM64 | — | $(DL smsatbox-reporter-$VER-arm64.tar.gz) |
+          | **Linux** | ARM32 | — | $(DL smsatbox-reporter-$VER-arm32.tar.gz) |
 
-          #### Linux 服务端（含客户端功能）
+          > Windows 上报端双击会弹配置窗口，填上报地址和令牌就行。
+          > 安装包可勾选开机自启，自启时静默运行不弹窗。
+
+          ### 🐧 Linux 服务端（含客户端功能）
 
           | 架构 | 文件 | 说明 |
           | --- | --- | --- |
-          | **x86-64** | \`smsatbox-linux-$VER-amd64.tar.gz\` | 普通服务器 |
-          | **ARM64** | \`smsatbox-linux-$VER-arm64.tar.gz\` | 树莓派 4/5 |
-          | **ARM32** | \`smsatbox-linux-$VER-arm32.tar.gz\` | 树莓派 2/3 |
+          | **x86-64** | $(DL smsatbox-linux-$VER-amd64.tar.gz) | 普通服务器 |
+          | **ARM64** | $(DL smsatbox-linux-$VER-arm64.tar.gz) | 树莓派 4/5 |
+          | **ARM32** | $(DL smsatbox-linux-$VER-arm32.tar.gz) | 树莓派 2/3 |
 
-          #### 上报端（只上报，无界面）
-
-          | 平台 | 绿色版 | 安装包 |
-          | --- | --- | --- |
-          | **Windows 64 位** | \`smsatbox-reporter-windows-$VER-x64.zip\` | \`smsatbox-reporter-setup-$VER.exe\` |
-          | **Windows 32 位** | \`smsatbox-reporter-windows-$VER-x86.zip\` | \`smsatbox-reporter-setup-$VER-x86.exe\` |
-          | **Windows ARM64** | \`smsatbox-reporter-windows-$VER-arm64.zip\` | \`smsatbox-reporter-setup-$VER-arm64.exe\` |
-
-          Linux 上报端（只有绿色版）：
-
-          | 架构 | 文件 |
-          | --- | --- |
-          | x86-64 | \`smsatbox-reporter-$VER-amd64.tar.gz\` |
-          | ARM64 | \`smsatbox-reporter-$VER-arm64.tar.gz\` |
-          | ARM32 | \`smsatbox-reporter-$VER-arm32.tar.gz\` |
-
-          > Windows 上报端双击会弹出配置窗口，填上报地址和令牌就行。
-          > 安装包会问你是否开机自启，勾上后静默运行不弹窗。
-
-          #### Android 客户端
+          ### 📱 Android 客户端（纯客户端）
 
           | 文件 | 说明 |
           | --- | --- |
-          | \`smsatbox-android-$VER.apk\` | 单个 APK 自动兼容 32/64 位 |
+          | $(DL smsatbox-android-$VER.apk) | 单个 APK 自动兼容 32/64 位 |
 
-          ### 快速开始
+          ### ✅ 校验和
 
-          **Windows**：下载对应架构的安装包或绿色版，装完直接双击。
+          $(DL SHA256SUMS.txt)
 
-          **Linux**：
+          ---
+
+          ## 🚀 快速开始
+
+          ### Windows
+
+          下载对应架构的**安装包**，双击安装，装完直接能用。
+
+          程序会自动识别模组。看到「已连接」就正常了。
+          如果显示「没有检测到设备」，到安装目录的 \`drivers\\\` 里跑 \`DrvInstaller_x64.exe\` 装驱动。
+
+          ### Linux
+
           \`\`\`bash
           tar -xzf smsatbox-linux-$VER-amd64.tar.gz
           cd smsatbox-linux-$VER-amd64
+
+          # 串口权限（只需一次，重新登录生效）
           sudo usermod -aG dialout \$USER
-          ./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 你的口令
+
+          ./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 你的访问口令
           \`\`\`
 
-          **Android**：安装 APK，填服务端地址和口令。
+          手机同 WiFi 打开 \`http://<本机IP>:8899\`。
 
-          > Linux 产物都是单文件自包含，目标机不需要装 .NET 运行时。
+          ### Android
 
-          ### 关于 32 位 Linux
+          装 APK，填服务端地址和访问口令。
+          **必须先有一个 Windows 或 Linux 服务端在跑**，否则没有数据。
 
-          .NET 8 已不支持 Linux x86-32，所以 Linux 只有 ARM32 没有 x86-32。
-          Windows 32 位（x86）正常支持。
+          ---
 
-          ### ⚠ Android 签名
+          ## ℹ️ 说明
 
-          旧签名密钥因泄露已废弃。从 v3.0.1 起用新密钥，
-          **从更早版本升级需先卸载**。
+          ### 关于架构支持
 
-          ### 校验
+          | | 32 位 | 64 位 | ARM32 | ARM64 |
+          | --- | --- | --- | --- | --- |
+          | Windows | ✅ x86 | ✅ x64 | ❌ 不存在 | ✅ |
+          | Linux | ❌ .NET 不支持 | ✅ | ✅ | ✅ |
+          | Android | ✅ 单 APK | ✅ | — | — |
 
-          见 \`SHA256SUMS.txt\`。
+          - **Windows ARM32 不存在这种系统** —— 微软从 Windows RT 之后就没再出过 32 位 ARM 的 Windows
+          - **Linux x86-32 也不支持** —— .NET 8 已移除，只有 ARM32 和 x86-64
+          - Android 没有 native 代码，单个 APK 自动兼容所有架构
+
+          ### 关于 Android 签名
+
+          旧签名密钥因密码泄露已废弃。从 v3.0.1 起使用新密钥。
+
+          **从更早版本升级需要先卸载再装**（签名变更导致无法覆盖安装）。
+          v3.0.1 之后的版本可以正常覆盖升级。
+
+          ### 服务端与客户端
+
+          - Windows / Linux / Docker 安装包 = **服务端**，自带客户端界面
+          - 上报端 = **服务端的精简形态**，直连模组但不开界面
+          - Android = **纯客户端**，只连别人的服务端
+
+          不需要多层次汇总、只在一台电脑上用的话，装 Windows 服务端就够了。
           EOF
+
+      - name: 校验说明
+        run: |
+          echo "=== notes.md 前 40 行 ==="
+          head -40 notes.md
+          echo ""
+          echo "=== 检查下载链接是否正确生成 ==="
+          grep -o 'https://github.com/[^)]*' notes.md | head -5
+          echo "链接总数：$(grep -o 'https://github.com/[^)]*' notes.md | wc -l)"
 
       - name: 创建 Release
         uses: softprops/action-gh-release@v2

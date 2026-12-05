@@ -11,7 +11,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
 
-    <Version>3.0.3</Version>
+    <Version>3.0.4</Version>
     <AssemblyVersion>3.0.0.0</AssemblyVersion>
     <FileVersion>3.0.0.0</FileVersion>
     <Product>SMSATBOX Daemon</Product>
