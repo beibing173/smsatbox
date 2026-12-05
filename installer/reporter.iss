@@ -73,7 +73,6 @@ Source: "..\docs\架构说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion s
 
 [Icons]
 Name: "{group}\配置上报端"; Filename: "{app}\smsatbox-reporter.exe"
-Name: "{group}\SMSATBOX 主程序（完整版）"; Filename: "{autopf}\SMSATBOX\SMSATBOX.exe"; Flags: skipifsourcedoesntexist
 Name: "{group}\卸载 SMSATBOX 上报端"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\配置上报端"; Filename: "{app}\smsatbox-reporter.exe"; Tasks: desktopicon
 
