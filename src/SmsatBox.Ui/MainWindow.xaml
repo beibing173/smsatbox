@@ -439,6 +439,53 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- ═══ 上报中心 ═══ -->
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="上报中心" Style="{StaticResource H2}"
+                                           Margin="0,0,0,4" />
+                                <TextBlock Text="把短信和来电同步到一台中心服务器，多台设备汇总查看。不填就纯本地使用。"
+                                           Style="{StaticResource Dim}" Margin="0,0,0,12"
+                                           TextWrapping="Wrap" />
+
+                                <CheckBox x:Name="ChkUplinkEnabled"
+                                          Content="启用上报"
+                                          Foreground="{DynamicResource TextBrush}"
+                                          Checked="ChkUplinkEnabled_Changed"
+                                          Unchecked="ChkUplinkEnabled_Changed" />
+
+                                <StackPanel x:Name="UplinkPanel" Margin="0,12,0,0"
+                                            Visibility="Collapsed">
+                                    <TextBlock Text="中心服务端地址" Style="{StaticResource Dim}" />
+                                    <TextBox x:Name="TxtUplinkUrl" Style="{StaticResource Input}"
+                                             Margin="0,6,0,10"
+                                             ToolTip="例如 http://1.2.3.4:8080" />
+
+                                    <TextBlock Text="设备令牌" Style="{StaticResource Dim}" />
+                                    <TextBlock Text="服务端的设备列表里能看到这个令牌"
+                                               Style="{StaticResource Dim}" FontSize="11"
+                                               Margin="0,3,0,0" />
+                                    <TextBox x:Name="TxtUplinkToken" Style="{StaticResource Input}"
+                                             Margin="0,6,0,10" />
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="测试连接"
+                                                Style="{StaticResource GhostButton}"
+                                                Click="BtnTestUplink_Click" />
+                                        <Button Content="保存"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Margin="8,0,0,0"
+                                                Click="BtnSaveUplink_Click" />
+                                    </StackPanel>
+
+                                    <TextBlock x:Name="UplinkStatusText"
+                                               Style="{StaticResource Dim}"
+                                               Margin="0,10,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- ═══ 服务端列表 ═══ -->
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <Grid>
@@ -447,9 +494,10 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="服务端（可选）" Style="{StaticResource H2}" />
-                                        <TextBlock Text="消息会自动推送到所有启用的服务端，本机始终保留一份"
-                                                   Style="{StaticResource Dim}" Margin="0,4,0,0" />
+                                        <TextBlock Text="其他服务端（可选）" Style="{StaticResource H2}" />
+                                        <TextBlock Text="除上面的上报中心外，还可以接涂鸦云或任意 Webhook"
+                                                   Style="{StaticResource Dim}" Margin="0,4,0,0"
+                                                   TextWrapping="Wrap" />
                                     </StackPanel>
                                     <Button Grid.Column="1" Content="＋ 添加"
                                             Style="{StaticResource PrimaryButton}"

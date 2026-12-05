@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -86,6 +86,9 @@ public partial class MainWindow : Window
 
         // 服务端列表
         RenderServerList();
+
+        // 上报中心
+        LoadUplinkSettings();
 
         // 局域网访问设置
         LoadWebSettings();

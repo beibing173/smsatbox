@@ -57,6 +57,10 @@ internal static class Program
 
             if (fromWindow is null)
             {
+                // 静默模式（开机自启）下没有配置：不报错，安静退出。
+                // 否则每次开机都会弹一个黑窗口闪一下，很烦。
+                if (_cfg.Silent) return 0;
+
                 Console.WriteLine("✗ 缺少上报地址");
                 Console.WriteLine();
                 Console.WriteLine("  用法：smsatbox-reporter --server http://1.2.3.4:8080 --token 你的令牌");
@@ -112,6 +116,9 @@ internal static class Program
     private static ReporterConfig? TryShowConfigWindow()
     {
         if (!OperatingSystem.IsWindows()) return null;
+
+        // 静默模式不弹窗（开机自启场景）
+        if (_cfg.Silent) return null;
 
         try
         {
@@ -250,6 +257,14 @@ internal sealed class ReporterConfig
     public string DeviceToken { get; set; } = "";
     public string LogLevel { get; set; } = "info";
 
+    /// <summary>
+    /// 静默模式：不弹配置窗口。
+    ///
+    /// 开机自启时用（安装包会注册 --silent 参数），
+    /// 这样不会每次开机都弹个窗口出来。
+    /// </summary>
+    public bool Silent { get; set; }
+
     private static readonly JsonSerializerOptions JsonOpt = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -294,6 +309,10 @@ internal sealed class ReporterConfig
         if (name is not null) cfg.DeviceName = name;
 
         if (args.Contains("--debug")) cfg.LogLevel = "debug";
+
+        // 静默模式：开机自启用，不弹配置窗口
+        if (args.Contains("--silent") || args.Contains("--no-window"))
+            cfg.Silent = true;
 
         Log.Level = cfg.LogLevel;
 

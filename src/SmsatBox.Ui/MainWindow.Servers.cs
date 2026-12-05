@@ -1,3 +1,5 @@
+﻿using System.IO;
+using System.Net.Http;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -318,6 +320,161 @@ public sealed partial class MainWindow
     {
         if (!IsLoaded) return;
         UpdateServerEditorFields();
+    }
+
+    // ------------------------------------------------------------------ 上报中心
+
+    /// <summary>
+    /// 上报中心 = 一条指向自建服务端的配置。
+    ///
+    /// 和下面的「其他服务端」列表是同一套底层机制，
+    /// 只是这里做成一个更明显、更简单的入口 ——
+    /// 大多数人只需要填地址和令牌两个框。
+    /// </summary>
+    private void LoadUplinkSettings()
+    {
+        var svc = Svc;
+        if (svc is null) return;
+
+        // 找第一个自建服务端当作「上报中心」
+        var uplink = svc.Settings.Servers
+            .FirstOrDefault(s => s.Kind == ServerKind.SelfHosted);
+
+        var enabled = uplink is { Enabled: true };
+
+        ChkUplinkEnabled.IsChecked = enabled;
+        TxtUplinkUrl.Text = uplink?.Url ?? "";
+        TxtUplinkToken.Text = uplink?.Token ?? "";
+
+        UplinkPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+
+        UplinkStatusText.Text = enabled
+            ? $"已配置：{uplink!.Url}"
+            : "";
+    }
+
+    private void ChkUplinkEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+
+        UplinkPanel.Visibility = ChkUplinkEnabled.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        // 关闭时立即生效，不用点保存
+        if (ChkUplinkEnabled.IsChecked != true)
+        {
+            var svc = Svc;
+            if (svc is null) return;
+
+            var existing = svc.Settings.Servers
+                .FirstOrDefault(s => s.Kind == ServerKind.SelfHosted);
+
+            if (existing is not null)
+            {
+                existing.Enabled = false;
+                svc.SaveSettings();
+                _ = svc.ServerHub.RebuildAsync(svc.Settings.Servers);
+
+                UplinkStatusText.Text = "已关闭上报";
+                RenderServerList();
+            }
+        }
+    }
+
+    private void BtnSaveUplink_Click(object sender, RoutedEventArgs e)
+    {
+        var svc = Svc;
+        if (svc is null) return;
+
+        var url = TxtUplinkUrl.Text.Trim();
+        var token = TxtUplinkToken.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            UplinkStatusText.Text = "✗ 请填中心服务端地址";
+            return;
+        }
+
+        if (!url.StartsWith("http://") && !url.StartsWith("https://"))
+        {
+            UplinkStatusText.Text = "✗ 地址要以 http:// 或 https:// 开头";
+            return;
+        }
+
+        // 找现有的自建服务端配置，没有就新建
+        var uplink = svc.Settings.Servers
+            .FirstOrDefault(s => s.Kind == ServerKind.SelfHosted);
+
+        if (uplink is null)
+        {
+            uplink = new ServerConfig
+            {
+                Kind = ServerKind.SelfHosted,
+                Name = "上报中心"
+            };
+
+            svc.Settings.Servers.Add(uplink);
+        }
+
+        uplink.Url = url;
+        uplink.Token = token;
+        uplink.Enabled = ChkUplinkEnabled.IsChecked == true;
+        uplink.RetryCount = 3;
+
+        svc.SaveSettings();
+        _ = svc.ServerHub.RebuildAsync(svc.Settings.Servers);
+
+        UplinkStatusText.Text = uplink.Enabled
+            ? $"✓ 已保存并启用：{url}"
+            : "已保存（未启用）";
+
+        RenderServerList();
+        SetStatus("上报中心设置已保存");
+    }
+
+    private void BtnTestUplink_Click(object sender, RoutedEventArgs e)
+    {
+        var url = TxtUplinkUrl.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            UplinkStatusText.Text = "✗ 先填地址";
+            return;
+        }
+
+        var token = TxtUplinkToken.Text.Trim();
+
+        UplinkStatusText.Text = "正在测试连接…";
+
+        Task.Run(() =>
+        {
+            string msg;
+
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                var target = url.TrimEnd('/') + "/api/v1/version";
+
+                using var req = new HttpRequestMessage(HttpMethod.Get, target);
+
+                if (!string.IsNullOrEmpty(token))
+                    req.Headers.TryAddWithoutValidation("X-Device-Token", token);
+
+                using var resp = http.Send(req);
+                var body = new StreamReader(resp.Content.ReadAsStream()).ReadToEnd();
+
+                msg = resp.IsSuccessStatusCode
+                    ? $"✓ 连接成功（{body[..Math.Min(70, body.Length)]}）"
+                    : $"✗ 服务端返回 {(int)resp.StatusCode}";
+            }
+            catch (Exception ex)
+            {
+                msg = "✗ " + ex.Message;
+            }
+
+            Dispatcher.Invoke(() => UplinkStatusText.Text = msg);
+        });
     }
 
     private void TuyaRegion_Changed(object sender, SelectionChangedEventArgs e)

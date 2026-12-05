@@ -350,6 +350,11 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - name: 安装 Inno Setup
+        run: |
+          choco install innosetup -y --no-progress
+          echo "C:\Program Files (x86)\Inno Setup 6" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
       - name: 发布
         shell: pwsh
         run: |
@@ -362,6 +367,33 @@ jobs:
             -p:PublishTrimmed=false `
             -p:Version=$ver `
             -o "dist/rep-${{ matrix.arch }}"
+
+      - name: 生成安装包
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.prepare.outputs.version }}"
+          $arch = "${{ matrix.arch }}"
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+
+          if (-not (Test-Path $iscc)) { Write-Error "找不到 Inno Setup"; exit 1 }
+
+          $suffix = if ($arch -eq "x64") { "" } else { "-$arch" }
+          $archAllowed = switch ($arch) {
+            "x64"   { "x64compatible" }
+            "x86"   { "x86compatible" }
+            "arm64" { "arm64" }
+          }
+          $install64 = if ($arch -eq "x64") { "x64compatible" } else { "" }
+
+          & $iscc `
+            "/DMyAppVersion=$ver" `
+            "/DMySourceDir=..\dist\rep-$arch" `
+            "/DMyOutputBaseFilename=smsatbox-reporter-setup-$ver$suffix" `
+            "/DMyArchitecturesAllowed=$archAllowed" `
+            "/DMyArchitecturesInstallIn64BitMode=$install64" `
+            "installer\reporter.iss"
+
+          if ($LASTEXITCODE -ne 0) { Write-Error "上报端安装包 $arch 构建失败"; exit 1 }
 
       - name: 打包
         shell: pwsh
@@ -388,7 +420,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: reporter-windows-${{ matrix.arch }}
-          path: dist/smsatbox-reporter-windows-*.zip
+          path: |
+            dist/smsatbox-reporter-windows-*.zip
+            dist/smsatbox-reporter-setup-*.exe
           retention-days: 7
 
   # ---------------------------------------------------------------------------
@@ -503,7 +537,7 @@ jobs:
         run: |
           mkdir -p release
           # 注意 *.exe 是安装包，也要收进来
-          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' -o -name 'smsatbox-setup-*.exe' \) \
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' -o -name '*.exe' \) \
             -exec cp {} release/ \;
           ls -lh release/
 
@@ -551,16 +585,22 @@ jobs:
 
           #### 上报端（只上报，无界面）
 
-          | 平台 | 文件 |
-          | --- | --- |
-          | Windows 64 位 | \`smsatbox-reporter-windows-$VER-x64.zip\` |
-          | Windows 32 位 | \`smsatbox-reporter-windows-$VER-x86.zip\` |
-          | Windows ARM64 | \`smsatbox-reporter-windows-$VER-arm64.zip\` |
-          | Linux x86-64 | \`smsatbox-reporter-$VER-amd64.tar.gz\` |
-          | Linux ARM64 | \`smsatbox-reporter-$VER-arm64.tar.gz\` |
-          | Linux ARM32 | \`smsatbox-reporter-$VER-arm32.tar.gz\` |
+          | 平台 | 绿色版 | 安装包 |
+          | --- | --- | --- |
+          | **Windows 64 位** | \`smsatbox-reporter-windows-$VER-x64.zip\` | \`smsatbox-reporter-setup-$VER.exe\` |
+          | **Windows 32 位** | \`smsatbox-reporter-windows-$VER-x86.zip\` | \`smsatbox-reporter-setup-$VER-x86.exe\` |
+          | **Windows ARM64** | \`smsatbox-reporter-windows-$VER-arm64.zip\` | \`smsatbox-reporter-setup-$VER-arm64.exe\` |
 
-          > Windows 上报端双击会弹出配置窗口，填地址就行。
+          Linux 上报端（只有绿色版）：
+
+          | 架构 | 文件 |
+          | --- | --- |
+          | x86-64 | \`smsatbox-reporter-$VER-amd64.tar.gz\` |
+          | ARM64 | \`smsatbox-reporter-$VER-arm64.tar.gz\` |
+          | ARM32 | \`smsatbox-reporter-$VER-arm32.tar.gz\` |
+
+          > Windows 上报端双击会弹出配置窗口，填上报地址和令牌就行。
+          > 安装包会问你是否开机自启，勾上后静默运行不弹窗。
 
           #### Android 客户端
 
@@ -610,6 +650,7 @@ jobs:
             release/*.tar.gz
             release/*.apk
             release/smsatbox-setup-*.exe
+            release/smsatbox-reporter-setup-*.exe
             release/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
