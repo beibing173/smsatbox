@@ -267,6 +267,58 @@ foreach ($p in $bindingUses.Keys) {
     }
 }
 
+# ---- 7) Kotlin 粗粒度结构检查（括号配对 / 字符串未闭合） ------------------
+# 这不是完整解析器，只用来抓「明显漏写一个大括号」这类灾难性错误。
+# ⚠ 必须用 ReadAllText(..., UTF8) 读文件：
+#   Get-Content 在中文 Windows 上默认按 ANSI(GBK) 解码，
+#   会把 UTF-8 中文串切成乱码，进而让「去字符串」正则失配、误报括号错。
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+foreach ($f in $ktFiles) {
+    $src = [System.IO.File]::ReadAllText($f.FullName, $utf8)
+    $rel = $f.FullName.Replace("$AndroidRoot\", '')
+
+    # 顺序很重要：先去掉块注释 → 再原始字符串 → 再普通字符串 → 再字符 → 最后行注释
+    $clean = [regex]::Replace($src, '/\*[\s\S]*?\*/', '')
+    $clean = [regex]::Replace($clean, '"""(?s).*?"""', '""')
+    $clean = [regex]::Replace($clean, '"(?:\\.|[^"\\\n])*"', '""')
+    $clean = [regex]::Replace($clean, "'(?:\\.|[^'\\\n])*'", "''")
+    $clean = [regex]::Replace($clean, '//[^\n]*', '')
+
+    $open  = ([regex]::Matches($clean, '\{')).Count
+    $close = ([regex]::Matches($clean, '\}')).Count
+    if ($open -ne $close) {
+        Add-Error "Kotlin 花括号不配对：{ = $open，} = $close    ← $rel"
+    }
+    $po = ([regex]::Matches($clean, '\(')).Count
+    $pc = ([regex]::Matches($clean, '\)')).Count
+    if ($po -ne $pc) {
+        Add-Error "Kotlin 圆括号不配对：( = $po，) = $pc    ← $rel"
+    }
+}
+
+# ---- 8) Kotlin 引用类型存在性（import 的 com.smsatbox 类） ----------------
+# viewBinding 生成的 *Binding、BuildConfig、R 都是编译期产物，不参与检查
+$generatedAllow = @('R','BuildConfig')
+$declaredClasses = New-Object 'System.Collections.Generic.HashSet[string]'
+foreach ($f in $ktFiles) {
+    $src = [System.IO.File]::ReadAllText($f.FullName, $utf8)
+    foreach ($m in [regex]::Matches($src, '(?m)^\s*(?:open\s+|abstract\s+|sealed\s+|data\s+|enum\s+|inner\s+|annotation\s+)*(?:class|object|interface)\s+([A-Za-z0-9_]+)')) {
+        [void]$declaredClasses.Add($m.Groups[1].Value)
+    }
+}
+foreach ($f in $ktFiles) {
+    $src = [System.IO.File]::ReadAllText($f.FullName, $utf8)
+    $rel = $f.FullName.Replace("$AndroidRoot\", '')
+    foreach ($m in [regex]::Matches($src, '(?m)^import\s+com\.smsatbox\.app(?:\.\w+)*\.([A-Z][A-Za-z0-9_]*)')) {
+        $cls = $m.Groups[1].Value
+        if ($generatedAllow -contains $cls) { continue }
+        if ($cls -match 'Binding$') { continue }     # viewBinding 生成类
+        if (-not $declaredClasses.Contains($cls)) {
+            Add-Warn "import 了未声明的类 com.smsatbox.app…$cls    ← $rel"
+        }
+    }
+}
+
 # ---- 输出 ------------------------------------------------------------------
 Write-Host ''
 Write-Host '════════════════════════════════════════════════════════════' -ForegroundColor Cyan
