@@ -153,7 +153,24 @@ $builtinAttrs = @(
 # ?attr/ 里可能出现的、由 material 库提供的属性（编译期才有，静态校验时放行）
 $mdcAttrAllow = @(
     'colorControlNormal','colorControlActivated','isLightTheme','colorSurfaceTint',
-    'textAppearanceCaption'
+    'textAppearanceCaption',
+    # appcompat / material 提供的通用属性
+    'actionBarSize','textAppearanceLabelSmall','textAppearanceLabelMedium',
+    'textAppearanceLabelLarge','textAppearanceBodyLarge','textAppearanceBodyMedium',
+    'textAppearanceTitleMedium','textAppearanceHeadlineSmall','expandActivityOverflowButtonDrawable',
+    'colorAccent','windowActionModeOverlay',
+    'collapsingToolbarLayoutLargeSize','collapsingToolbarLayoutMediumSize'
+)
+
+# 由 material / appcompat / androidx 库提供的字符串资源（不在本仓库里）
+$libStringAllow = @(
+    'appbar_scrolling_view_behavior',
+    'character_counter_pattern',
+    'password_toggle_content_description',
+    'mtrl_picker_save',
+    'mtrl_picker_cancel',
+    'search_menu_title',
+    'bottom_sheet_behavior'
 )
 
 foreach ($f in $allXml) {
@@ -173,6 +190,8 @@ foreach ($f in $allXml) {
             # material / appcompat 提供的样式，静态放行
             continue
         }
+        # material / appcompat 提供的字符串资源，静态放行
+        if ($t -eq 'string' -and $libStringAllow -contains $n) { continue }
         if ($affected = $defined[$t]) {
             if (-not $affected.Contains($n)) {
                 Add-Error "引用了不存在的 @$t/$n    ← $rel"

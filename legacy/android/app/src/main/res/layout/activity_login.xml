@@ -1,184 +1,205 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  登录页 —— Material 3
+
+  ┌───────────────────────────────┐
+  │  [Logo]  SMSATBOX             │  HeadlineSmall + BodySmall
+  │  欢迎回来                      │  HeadlineMedium
+  │                               │
+  │  ┌ TextInputLayout outlined ┐ │  浮动标签
+  │  │ 中转平台地址              │ │
+  │  └───────────────────────────┘ │
+  │  ┌ 账号 ┐ ┌ 密码（带眼睛）┐     │
+  │  ┌ [错误提示] ┐                │  errorText / TextInputLayout.setError
+  │  ┌  [ 登 录 ]  filled 按钮 ┐    │
+  │  主题切换（outlined 小按钮）    │
+  │  Token 提示文案                 │
+  └───────────────────────────────┘
+
+  要点：
+    · TextInputLayout outlined + 浮动标签（hint 自动变成浮动 label）
+    · 密码框带 passwordToggle（眼睛图标）
+    · 主按钮 filled（高强调），主题切换 outlined（低强调）
+    · 错误提示既走 TextInputLayout.setError（贴合输入框），
+      也保留一个 Snackbar 兜底
+-->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
     android:fillViewport="true"
-    android:background="@color/bg_0">
+    android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="22dp"
-        android:gravity="center_vertical"
-        android:minHeight="600dp">
+        android:paddingStart="@dimen/space_6"
+        android:paddingTop="@dimen/space_12"
+        android:paddingEnd="@dimen/space_6"
+        android:paddingBottom="@dimen/space_8">
 
-        <!-- Logo 区 -->
+        <!-- 内容最大宽度，平板上不会拉得过分宽 -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:layout_gravity="center_horizontal"
+            android:maxWidth="@dimen/login_max_width"
+            android:orientation="vertical">
 
-            <ImageView
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:src="@mipmap/ic_launcher"
-                android:contentDescription="@string/app_name" />
-
+            <!-- ── 品牌区 ── -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginStart="12dp">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <TextView
+                <ImageView
+                    android:layout_width="@dimen/login_logo_size"
+                    android:layout_height="@dimen/login_logo_size"
+                    android:contentDescription="@string/app_name"
+                    android:src="@mipmap/ic_launcher" />
+
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/app_name"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_0" />
+                    android:layout_marginStart="@dimen/space_4"
+                    android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/app_subtitle"
-                    android:textSize="12sp"
-                    android:textColor="@color/text_2" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/app_name"
+                        android:textAppearance="@style/TextAppearance.SMSATBox.ItemTitle" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/app_subtitle"
+                        android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
+                </LinearLayout>
             </LinearLayout>
+
+            <!-- ── 大标题 ── -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_8"
+                android:text="@string/login_brand_headline"
+                android:textAppearance="@style/TextAppearance.Material3.HeadlineMedium"
+                android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:layout_marginBottom="@dimen/space_6"
+                android:text="@string/login_title"
+                android:textAppearance="@style/TextAppearance.SMSATBox.Body" />
+
+            <!-- ── 中转平台地址 ── -->
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/serverLayout"
+                style="@style/Widget.SMSATBox.TextInputLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/login_server_hint"
+                app:startIconDrawable="@drawable/ic_link">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/serverInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAutofill="no"
+                    android:inputType="textUri"
+                    android:maxLines="1" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- ── 账号 ── -->
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/usernameLayout"
+                style="@style/Widget.SMSATBox.TextInputLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/login_username"
+                app:startIconDrawable="@drawable/ic_person">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/usernameInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- ── 密码（带显示/隐藏切换） ── -->
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/passwordLayout"
+                style="@style/Widget.SMSATBox.TextInputLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/login_password"
+                app:endIconMode="password_toggle"
+                app:startIconDrawable="@drawable/ic_lock">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/passwordInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAutofill="no"
+                    android:inputType="textPassword"
+                    android:maxLines="1" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- ── 登录按钮（filled，高强调） ── -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/loginButton"
+                style="@style/Widget.SMSATBox.Button"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_height"
+                android:layout_marginTop="@dimen/space_2"
+                android:text="@string/login_button"
+                android:textAppearance="?attr/textAppearanceLabelLarge"
+                app:cornerRadius="@dimen/corner_small" />
+
+            <!-- ── 首次加载指示 ── -->
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progressBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_3"
+                android:indeterminate="true"
+                android:visibility="gone" />
+
+            <!-- ── 主题切换（outlined，低强调） ── -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/themeButton"
+                style="@style/Widget.SMSATBox.Button.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="@dimen/space_4"
+                android:textAppearance="?attr/textAppearanceLabelLarge"
+                app:cornerRadius="@dimen/corner_small"
+                tools:text="跟随系统" />
+
+            <!-- ── Token 提示 ── -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_6"
+                android:gravity="center"
+                android:text="@string/login_token_tip"
+                android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
+
         </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/login_title"
-            android:textSize="15sp"
-            android:textColor="@color/text_1"
-            android:layout_marginTop="28dp"
-            android:layout_marginBottom="4dp" />
-
-        <!-- 平台地址 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_server"
-            android:textSize="12sp"
-            android:textColor="@color/text_2"
-            android:layout_marginTop="16dp" />
-
-        <EditText
-            android:id="@+id/serverInput"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:hint="@string/login_server_hint"
-            android:textColorHint="@color/text_2"
-            android:textColor="@color/text_0"
-            android:textSize="14sp"
-            android:background="@drawable/bg_input"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:inputType="textUri"
-            android:maxLines="1"
-            android:importantForAutofill="no" />
-
-        <!-- 账号 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/login_username"
-            android:textSize="12sp"
-            android:textColor="@color/text_2"
-            android:layout_marginTop="14dp" />
-
-        <EditText
-            android:id="@+id/usernameInput"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:hint="@string/login_username_hint"
-            android:textColorHint="@color/text_2"
-            android:textColor="@color/text_0"
-            android:textSize="14sp"
-            android:background="@drawable/bg_input"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:inputType="text"
-            android:maxLines="1"
-            android:importantForAutofill="no" />
-
-        <!-- 密码 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/login_password"
-            android:textSize="12sp"
-            android:textColor="@color/text_2"
-            android:layout_marginTop="14dp" />
-
-        <EditText
-            android:id="@+id/passwordInput"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:hint="@string/login_password_hint"
-            android:textColorHint="@color/text_2"
-            android:textColor="@color/text_0"
-            android:textSize="14sp"
-            android:background="@drawable/bg_input"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:inputType="textPassword"
-            android:maxLines="1"
-            android:importantForAutofill="no" />
-
-        <TextView
-            android:id="@+id/errorText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="@color/danger"
-            android:textSize="12sp"
-            android:layout_marginTop="10dp"
-            android:visibility="gone" />
-
-        <ProgressBar
-            android:id="@+id/progressBar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:visibility="gone"
-            android:layout_gravity="center_horizontal" />
-
-        <Button
-            android:id="@+id/loginButton"
-            style="@style/Button_Primary"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:text="@string/login_button"
-            android:textSize="15sp"
-            android:layout_marginTop="20dp" />
-
-        <!-- 主题切换：跟随系统 → 深色 → 浅色 -->
-        <Button
-            android:id="@+id/themeButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginTop="12dp"
-            android:layout_gravity="center_horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:text="🖥 跟随系统"
-            android:textSize="12sp"
-            android:textColor="@color/text_1"
-            android:background="@drawable/bg_input"
-            style="?android:attr/borderlessButtonStyle" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Token 可在管理端「设置 → 客户端令牌」生成"
-            android:textSize="11sp"
-            android:textColor="@color/text_2"
-            android:layout_marginTop="14dp"
-            android:gravity="center" />
-
     </LinearLayout>
 </ScrollView>

@@ -1,102 +1,215 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
+<!--
+  消息页 —— Material 3 结构
+
+  ┌─ TopAppBar（大标题）─┐   MaterialToolbar，随滚动收起
+  ├─ 统计卡片行 ─────────┤   4 个 MaterialCardView（色调容器）
+  ├─ 筛选 Chip 组 ───────┤   单个/多选 Filter Chip
+  └─ RecyclerView ──────┘   MaterialCardView 列表项
+       ↑ 下拉刷新 + FAB 刷新（FAB 由 Activity 统一管理）
+
+  大标题用 AppBarLayout + CollapsingToolbarLayout（Large 样式），
+  滚动时收成小标题 —— 这是 M3 的 Large top app bar 行为。
+-->
+<androidx.coordinatorlayout.widget.CoordinatorLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_0">
+    android:background="?attr/colorSurface">
 
-    <TextView
-        android:id="@+id/titleText"
-        android:layout_width="wrap_content"
+    <!-- ── 大标题应用栏 ── -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBar"
+        style="@style/Widget.Material3.AppBarLayout"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/messages_title"
-        android:textSize="19sp"
-        android:textStyle="bold"
-        android:textColor="@color/text_0"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="16dp"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        android:background="?attr/colorSurface"
+        app:elevation="0dp"
+        app:liftOnScroll="true"
+        app:liftOnScrollTargetViewId="@id/recycler">
 
-    <!-- 统计卡片 -->
-    <LinearLayout
-        android:id="@+id/statsRow"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="12dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        app:layout_constraintTop_toBottomOf="@id/titleText"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        <com.google.android.material.appbar.CollapsingToolbarLayout
+            android:id="@+id/collapsingToolbar"
+            style="@style/Widget.Material3.CollapsingToolbar.Large"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="?attr/collapsingToolbarLayoutLargeSize"
+            app:collapsedTitleTextAppearance="@style/TextAppearance.SMSATBox.CollapsedTitle"
+            app:expandedTitleTextAppearance="@style/TextAppearance.SMSATBox.Headline"
+            app:layout_scrollFlags="scroll|exitUntilCollapsed"
+            app:title="@string/messages_title"
+            app:titleEnabled="true">
 
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="总数" />
-            <TextView android:id="@+id/statTotal" style="@style/StatValue" android:text="0" />
-        </LinearLayout>
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                app:layout_collapseMode="pin"
+                app:title="" />
 
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="未读" />
-            <TextView android:id="@+id/statUnread" style="@style/StatValue"
-                android:textColor="@color/brand" android:text="0" />
-        </LinearLayout>
+        </com.google.android.material.appbar.CollapsingToolbarLayout>
 
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="今日" />
-            <TextView android:id="@+id/statToday" style="@style/StatValue" android:text="0" />
-        </LinearLayout>
+    </com.google.android.material.appbar.AppBarLayout>
 
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="验证码" />
-            <TextView android:id="@+id/statCodes" style="@style/StatValue" android:text="0" />
-        </LinearLayout>
-    </LinearLayout>
-
+    <!-- ── 内容区 ── -->
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipeRefresh"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        app:layout_constraintTop_toBottomOf="@id/statsRow"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-        <FrameLayout
+        <androidx.core.widget.NestedScrollView
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/recycler"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="12dp"
-                android:clipToPadding="false"
-                android:scrollbars="none" />
-
-            <TextView
-                android:id="@+id/emptyText"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/empty_messages"
-                android:textSize="13sp"
-                android:textColor="@color/text_2"
-                android:gravity="center"
-                android:layout_gravity="center"
-                android:lineSpacingExtra="6dp"
-                android:visibility="gone" />
+                android:orientation="vertical"
+                android:paddingStart="@dimen/screen_margin"
+                android:paddingEnd="@dimen/screen_margin"
+                android:paddingBottom="@dimen/list_content_bottom_padding">
 
-            <ProgressBar
-                android:id="@+id/loading"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:visibility="gone" />
-        </FrameLayout>
+                <!-- ── 统计卡片行（4 格） ── -->
+                <LinearLayout
+                    android:id="@+id/statsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.SMSATBox.StatCell">
+                        <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                            <TextView style="@style/Widget.SMSATBox.StatLabel"
+                                android:text="@string/stat_total" />
+                            <TextView
+                                android:id="@+id/statTotal"
+                                style="@style/Widget.SMSATBox.StatValue"
+                                tools:text="128" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.SMSATBox.StatCell">
+                        <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                            <TextView style="@style/Widget.SMSATBox.StatLabel"
+                                android:text="@string/stat_unread" />
+                            <TextView
+                                android:id="@+id/statUnread"
+                                style="@style/Widget.SMSATBox.StatValue"
+                                android:textColor="?attr/colorPrimary"
+                                tools:text="3" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.SMSATBox.StatCell">
+                        <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                            <TextView style="@style/Widget.SMSATBox.StatLabel"
+                                android:text="@string/stat_today" />
+                            <TextView
+                                android:id="@+id/statToday"
+                                style="@style/Widget.SMSATBox.StatValue"
+                                tools:text="12" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.SMSATBox.StatCell"
+                        android:layout_marginEnd="0dp">
+                        <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                            <TextView style="@style/Widget.SMSATBox.StatLabel"
+                                android:text="@string/stat_codes" />
+                            <TextView
+                                android:id="@+id/statCodes"
+                                style="@style/Widget.SMSATBox.StatValue"
+                                tools:text="7" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                </LinearLayout>
+
+                <!-- ── 筛选 Chip 组 ── -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/filterChips"
+                    style="@style/Widget.SMSATBox.ChipGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_4"
+                    android:layout_marginBottom="@dimen/space_2">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipAll"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="@string/filter_all" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipUnread"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/filter_unread" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipCode"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/filter_code" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipCall"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/filter_call" />
+
+                </com.google.android.material.chip.ChipGroup>
+
+                <!-- ── 列表 ── -->
+                <!-- NestedScrollView 内的 RecyclerView 需 fixedSize + nestedScrollingEnabled=false，
+                     否则会无限高。改用 LinearLayoutManager 承载卡片，滚动交给外层统一处理。 -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/recycler"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    android:scrollbars="none"
+                    tools:itemCount="3"
+                    tools:listitem="@layout/item_message" />
+
+                <!-- ── 空状态 ── -->
+                <TextView
+                    android:id="@+id/emptyText"
+                    style="@style/Widget.SMSATBox.EmptyState"
+                    android:layout_marginTop="@dimen/space_12"
+                    android:text="@string/empty_messages"
+                    android:visibility="gone" />
+
+                <!-- ── 首次加载指示器 ── -->
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/loading"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="@dimen/space_8"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    app:indicatorSize="40dp" />
+
+            </LinearLayout>
+
+        </androidx.core.widget.NestedScrollView>
+
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

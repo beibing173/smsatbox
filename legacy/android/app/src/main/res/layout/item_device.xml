@@ -1,95 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  设备卡片（Material 3）
+
+  结构：
+    ① 头部：在线点 + 设备名 + 在线状态 Chip
+    ② 信息网格：固件 / 网络 / IP / RSSI（2×2 色调小卡）
+    ③ 卡槽列表容器（运行时由 DevicesFragment 填充 item_slot）
+-->
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/deviceCard"
+    style="@style/Widget.SMSATBox.Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:background="@drawable/bg_card"
-    android:padding="14dp"
-    android:layout_marginBottom="10dp">
-
-    <!-- 设备名 + 在线状态 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <View
-            android:id="@+id/onlineDot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:background="@drawable/bg_dot_offline" />
-
-        <TextView
-            android:id="@+id/deviceName"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_0"
-            android:layout_marginStart="8dp"
-            android:maxLines="1"
-            android:ellipsize="end" />
-
-        <TextView
-            android:id="@+id/onlineText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textSize="11sp"
-            android:textColor="@color/text_2"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
-            android:background="@drawable/bg_tag" />
-    </LinearLayout>
-
-    <!-- 状态信息网格 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="11dp">
-
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="固件" />
-            <TextView android:id="@+id/firmwareText" style="@style/StatValue"
-                android:textSize="13sp" android:text="v-" />
-        </LinearLayout>
-
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="网络" />
-            <TextView android:id="@+id/netModeText" style="@style/StatValue"
-                android:textSize="13sp" android:text="-" />
-        </LinearLayout>
-    </LinearLayout>
+    android:layout_marginBottom="@dimen/card_gap"
+    app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+    app:cardCornerRadius="@dimen/card_corner_radius"
+    app:cardElevation="@dimen/card_elevation"
+    app:shapeAppearance="@style/ShapeAppearance.SMSATBox.Card">
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="6dp">
-
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="局域网 IP" />
-            <TextView android:id="@+id/ipText" style="@style/StatValue"
-                android:textSize="13sp" android:text="-" />
-        </LinearLayout>
-
-        <LinearLayout style="@style/StatCell">
-            <TextView style="@style/StatLabel" android:text="WiFi 信号" />
-            <TextView android:id="@+id/rssiText" style="@style/StatValue"
-                android:textSize="13sp" android:text="-" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- 卡槽列表 -->
-    <LinearLayout
-        android:id="@+id/slotContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:layout_marginTop="10dp" />
+        android:padding="@dimen/card_padding">
 
-</LinearLayout>
+        <!-- ── ① 头部 ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/onlineDot"
+                android:layout_width="@dimen/status_dot_size"
+                android:layout_height="@dimen/status_dot_size"
+                android:background="@drawable/bg_status_dot_offline" />
+
+            <TextView
+                android:id="@+id/deviceName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="@dimen/status_dot_margin"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.SMSATBox.ItemTitle"
+                tools:text="客厅主机" />
+
+            <TextView
+                android:id="@+id/onlineText"
+                style="@style/Widget.SMSATBox.Tag.Warning"
+                tools:text="离线" />
+        </LinearLayout>
+
+        <!-- ── ② 信息网格（两行四格） ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.StatCell">
+                <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                    <TextView style="@style/Widget.SMSATBox.StatLabel"
+                        android:text="@string/device_firmware" />
+                    <TextView
+                        android:id="@+id/firmwareText"
+                        style="@style/Widget.SMSATBox.StatValueSmall"
+                        tools:text="v3.0.5" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.StatCell"
+                android:layout_marginEnd="0dp">
+                <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                    <TextView style="@style/Widget.SMSATBox.StatLabel"
+                        android:text="@string/device_net" />
+                    <TextView
+                        android:id="@+id/netModeText"
+                        style="@style/Widget.SMSATBox.StatValueSmall"
+                        tools:text="WiFi" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.StatCell">
+                <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                    <TextView style="@style/Widget.SMSATBox.StatLabel"
+                        android:text="@string/device_ip" />
+                    <TextView
+                        android:id="@+id/ipText"
+                        style="@style/Widget.SMSATBox.StatValueSmall"
+                        tools:text="192.168.1.20" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.StatCell"
+                android:layout_marginEnd="0dp">
+                <LinearLayout style="@style/Widget.SMSATBox.StatCellInner">
+                    <TextView style="@style/Widget.SMSATBox.StatLabel"
+                        android:text="@string/device_rssi" />
+                    <TextView
+                        android:id="@+id/rssiText"
+                        style="@style/Widget.SMSATBox.StatValueSmall"
+                        tools:text="-58 dBm" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
+        <!-- ── ③ 卡槽列表 ── -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_4"
+            android:layout_marginBottom="@dimen/space_1"
+            android:text="@string/device_slots"
+            android:textAppearance="@style/TextAppearance.SMSATBox.SectionTitle" />
+
+        <LinearLayout
+            android:id="@+id/slotContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

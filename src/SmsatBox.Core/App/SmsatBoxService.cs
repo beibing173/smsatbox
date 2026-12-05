@@ -108,6 +108,20 @@ public sealed class AppSettings
     public Dictionary<string, string> SlotNames { get; set; } = new();
 
     /// <summary>
+    /// MMSC 地址（彩信中心）。
+    ///
+    /// 必须由用户配置，不能猜 —— 三家运营商用的网关完全不同：
+    ///   移动  mmsc.monternet.com
+    ///   联通  mmsc.myuni.com.cn
+    ///   电信  mmsc.vnet.mobi
+    /// 配错了会一直连不上。
+    /// </summary>
+    public string MmscUrl { get; set; } = "";
+
+    /// <summary>是否启用彩信接收（收到 WAP PUSH 时自动下载）。</summary>
+    public bool MmsAutoDownload { get; set; } = true;
+
+    /// <summary>
     /// 主题模式（存在 Core 里，界面层直接复用）。
     /// 默认跟随系统，用户换系统主题时程序自动跟着变。
     /// </summary>
@@ -139,6 +153,9 @@ public sealed class SmsatBoxService : IDisposable
 
     /// <summary>定期清理超时的分段缓存。</summary>
     private System.Threading.Timer? _concatCleanupTimer;
+
+    /// <summary>彩信服务。模组就绪后才初始化。</summary>
+    private Mms.MmsService? _mmsService;
     private Web.WebServer? _web;
     private Timer? _statusTimer;
     private readonly CallStateMachine _calls;
@@ -320,6 +337,19 @@ public sealed class SmsatBoxService : IDisposable
 
             var modem = new ModemController(at, _calls);
 
+            // 彩信服务。用同一根 AT 通道 —— MHTTP 和短信命令共用串口，
+            // AtChannel 内部有发送闸门保证不会冲突。
+            var dbDir = Path.GetDirectoryName(_store.DatabasePath);
+            _mmsService = new Mms.MmsService(at, new Mms.MmsServiceOptions
+            {
+                MmscUrl = _settings.MmscUrl,
+                AttachmentRoot = string.IsNullOrEmpty(dbDir)
+                    ? null
+                    : Path.Combine(dbDir, "mms")
+            });
+
+            _mmsService.Trace += msg => StatusText?.Invoke("[彩信] " + msg);
+
             modem.SmsReceived += OnSmsReceived;
             modem.CallChanged += OnCallChanged;
             modem.StatusChanged += (_, e) => StatusText?.Invoke(e.Message);
@@ -480,6 +510,16 @@ public sealed class SmsatBoxService : IDisposable
     {
         var sms = e.Sms;
 
+        // ---- 彩信通知分流 ----
+        //
+        // 彩信到达时，网络先发一条特殊的 WAP PUSH 短信（目标端口 2948），
+        // 里面装着 MMSC 的下载地址。这不是普通短信，不能按普通消息展示。
+        if (!string.IsNullOrEmpty(sms.RawPdu) && Mms.WapPushParser.TryParseFromSmsPdu(sms.RawPdu) is not null)
+        {
+            _ = HandleWapPushAsync(sms);
+            return;
+        }
+
         // 长短信重组。
         //
         // 模组可能把一条超长短信拆成多个分段陆续上报，
@@ -538,6 +578,104 @@ public sealed class SmsatBoxService : IDisposable
         _ = DeliverAsync(record);
 
         MessageArrived?.Invoke(this, record);
+    }
+
+    /// <summary>
+    /// 处理彩信通知（WAP PUSH）。
+    ///
+    /// 流程：
+    ///   1. 解析出 MMSC 下载地址
+    ///   2. 用 AT+MHTTP* 下载彩信内容
+    ///   3. 解析 MIME multipart，存附件
+    ///   4. 入库成 MessageKind.Mms
+    ///
+    /// 整个过程在后台线程跑，不阻塞短信处理。
+    /// </summary>
+    private async Task HandleWapPushAsync(Modem.ModemSms sms)
+    {
+        if (!_settings.MmsAutoDownload || string.IsNullOrWhiteSpace(_settings.MmscUrl))
+        {
+            // 没开自动下载 / 没配 MMSC：只提示用户收到了彩信
+            var hint = new MessageRecord
+            {
+                Kind = MessageKind.Mms,
+                Number = PhoneNumber.Normalize(sms.Number),
+                Content = "收到一条彩信。配置 MMSC 地址后可自动下载。",
+                OccurredAt = sms.ReceivedAt,
+                SlotId = sms.SlotId,
+                SendStatus = SendStatus.DownloadFailed,
+                LastError = "未配置 MMSC 地址",
+                DedupKey = BuildDedupKey(MessageKind.Mms, sms.Number, "wap-push", sms.ReceivedAt)
+            };
+
+            hint.SlotName = GetSlotName(hint.SlotId);
+
+            _store.Insert(hint);
+            MessageArrived?.Invoke(this, hint);
+            return;
+        }
+
+        StatusText?.Invoke("收到彩信通知，正在下载…");
+
+        try
+        {
+            var push = Mms.WapPushParser.TryParseFromSmsPdu(sms.RawPdu);
+            if (push is null)
+            {
+                StatusText?.Invoke("彩信通知解析失败");
+                return;
+            }
+
+            var result = await _mmsService.DownloadAsync(push);
+
+            if (!result.Ok)
+            {
+                var failed = new MessageRecord
+                {
+                    Kind = MessageKind.Mms,
+                    Number = PhoneNumber.Normalize(sms.Number),
+                    Content = "彩信下载失败：" + (result.Error ?? "未知原因"),
+                    OccurredAt = sms.ReceivedAt,
+                    SlotId = sms.SlotId,
+                    SendStatus = SendStatus.DownloadFailed,
+                    LastError = result.Error,
+                    DedupKey = BuildDedupKey(MessageKind.Mms, sms.Number, "mms-fail", sms.ReceivedAt)
+                };
+
+                failed.SlotName = GetSlotName(failed.SlotId);
+                _store.Insert(failed);
+                MessageArrived?.Invoke(this, failed);
+                return;
+            }
+
+            var rec = new MessageRecord
+            {
+                Kind = MessageKind.Mms,
+                Number = PhoneNumber.Normalize(sms.Number),
+                Content = string.IsNullOrEmpty(result.TextSummary) ? "（彩信）" : result.TextSummary,
+                OccurredAt = sms.ReceivedAt,
+                SlotId = sms.SlotId,
+                SendStatus = SendStatus.Delivered,
+                AttachmentsJson = System.Text.Json.JsonSerializer.Serialize(result.Attachments),
+                HasRichMedia = result.HasRichMedia,
+                DedupKey = BuildDedupKey(MessageKind.Mms, sms.Number, result.TextSummary, sms.ReceivedAt)
+            };
+
+            var m = _contacts.Match(sms.Number);
+            if (m is not null) rec.ContactName = m.Contact.Name;
+
+            rec.SlotName = GetSlotName(rec.SlotId);
+
+            _store.Insert(rec);
+            _ = DeliverAsync(rec);
+            MessageArrived?.Invoke(this, rec);
+
+            StatusText?.Invoke("彩信接收完成");
+        }
+        catch (Exception ex)
+        {
+            StatusText?.Invoke("彩信处理异常：" + ex.Message);
+        }
     }
 
     private void OnCallChanged(object? sender, CallEventArgs e)
@@ -860,6 +998,73 @@ public sealed class SmsatBoxService : IDisposable
             : null;
     }
 
+    // ------------------------------------------------------------------ 备份与恢复
+
+    /// <summary>
+    /// 创建备份。
+    ///
+    /// 备份内容包括数据库、配置，可选日志。
+    /// BackupService 内部用 VACUUM INTO 做热备份，
+    /// 所以程序正在收短信时也能安全备份。
+    /// </summary>
+    public Task<Backup.BackupResult> CreateBackupAsync(
+        string outputPath,
+        string? password = null,
+        bool includeLogs = false,
+        CancellationToken ct = default)
+    {
+        // 传 settingsPath 让它读磁盘上的配置 —— 用户可能刚在设置页改完还没保存到内存
+        var svc = new Backup.BackupService(
+            _store.DatabasePath,
+            _settings,
+            SettingsPath,
+            logProvider);
+
+        return svc.CreateAsync(outputPath, password, includeLogs, ct);
+
+        IReadOnlyList<string> logProvider()
+        {
+            // 日志目录约定：数据库同级的 logs/
+            var dbDir = Path.GetDirectoryName(_store.DatabasePath);
+            if (string.IsNullOrEmpty(dbDir)) return Array.Empty<string>();
+
+            var logs = Path.Combine(dbDir, "logs");
+            return Directory.Exists(logs) ? new[] { logs } : Array.Empty<string>();
+        }
+    }
+
+    /// <summary>检查备份文件是否有效，不实际恢复。</summary>
+    public Task<Backup.BackupInfo> InspectBackupAsync(
+        string backupPath,
+        string? password = null)
+    {
+        var svc = new Backup.BackupService(
+            _store.DatabasePath,
+            _settings,
+            SettingsPath);
+
+        return svc.InspectAsync(backupPath, password);
+    }
+
+    /// <summary>
+    /// 从备份恢复。
+    ///
+    /// ⚠ 恢复成功后必须重启程序 —— 数据库文件被替换了，
+    /// 现有连接指向的还是旧文件。
+    /// </summary>
+    public Task<Backup.RestoreResult> RestoreBackupAsync(
+        string backupPath,
+        string? password = null,
+        CancellationToken ct = default)
+    {
+        // 先把自己手里的连接放开，否则文件被占用无法替换
+        try { _store.PrepareForReplace(); } catch { }
+
+        var svc = new Backup.RestoreService();
+
+        return svc.RestoreAsync(backupPath, password, _store.DatabasePath, ct);
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -868,6 +1073,7 @@ public sealed class SmsatBoxService : IDisposable
         try { SaveSettings(); } catch { /* 退出时保存失败不阻塞 */ }
 
         try { _web?.Dispose(); } catch { }
+        try { _mmsService?.Dispose(); } catch { }
         _concatCleanupTimer?.Dispose();
         _assembler.Dispose();
         _reconnectTimer?.Dispose();

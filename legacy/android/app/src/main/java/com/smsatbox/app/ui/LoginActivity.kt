@@ -1,13 +1,14 @@
 package com.smsatbox.app.ui
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsetsController
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.smsatbox.app.BuildConfig
 import com.smsatbox.app.Prefs
 import com.smsatbox.app.R
 import com.smsatbox.app.ThemeApplier
@@ -21,6 +22,12 @@ import kotlinx.coroutines.launch
  *
  * 三项输入：中转平台地址 + 账号 + 密码。
  * 登录成功后服务端返回 JWT，保存在本地用于后续请求。
+ *
+ * Material 3 要点：
+ *  · 输入框用 TextInputLayout（outlined + 浮动标签 + 前置图标）
+ *  · 密码框带 password_toggle 眼睛图标
+ *  · 主按钮 filled，主题切换 outlined
+ *  · 校验错误通过 TextInputLayout.setError 就地提示，不弹 Toast
  */
 class LoginActivity : AppCompatActivity() {
 
@@ -42,6 +49,14 @@ class LoginActivity : AppCompatActivity() {
         binding.loginButton.setOnClickListener { doLogin() }
         binding.themeButton.setOnClickListener { cycleTheme() }
         syncThemeButton()
+
+        // 输入时清掉上一次的错误提示（M3 交互要求即时消除负反馈）
+        listOf(binding.serverLayout, binding.usernameLayout, binding.passwordLayout)
+            .forEach { layout ->
+                layout.editText?.setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus) layout.error = null
+                }
+            }
 
         // 已有有效 Token → 静默验证后直接进主页
         if (Prefs.serverUrl.isNotEmpty() && Prefs.token.isNotEmpty()) {
@@ -76,23 +91,27 @@ class LoginActivity : AppCompatActivity() {
         val username = binding.usernameInput.text?.toString()?.trim().orEmpty()
         val password = binding.passwordInput.text?.toString() ?: ""
 
+        // 就地校验：错误直接贴在对应输入框下，不用 Toast 打断
         if (server.isEmpty()) {
-            showError("请填写中转平台地址")
+            binding.serverLayout.error = getString(R.string.login_server_required)
+            binding.serverLayout.requestFocus()
             return
         }
         if (username.isEmpty()) {
-            showError("请填写账号")
+            binding.usernameLayout.error = getString(R.string.login_username_required)
+            binding.usernameLayout.requestFocus()
             return
         }
         if (password.isEmpty()) {
-            showError("请填写密码")
+            binding.passwordLayout.error = getString(R.string.login_password_required)
+            binding.passwordLayout.requestFocus()
             return
         }
 
+        clearErrors()
         Prefs.serverUrl = server
 
         setLoading(true)
-        binding.errorText.visibility = View.GONE
 
         lifecycleScope.launch {
             try {
@@ -101,7 +120,7 @@ class LoginActivity : AppCompatActivity() {
                 val token = res.optString("access_token")
                 if (token.isEmpty()) {
                     setLoading(false)
-                    showError("服务端未返回访问令牌")
+                    binding.passwordLayout.error = getString(R.string.login_no_token)
                     return@launch
                 }
                 Prefs.token = token
@@ -119,14 +138,18 @@ class LoginActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 setLoading(false)
                 val msg = e.message ?: ""
-                showError(
-                    when {
-                        msg.contains("401") || msg.contains("用户名或密码") ->
-                            "账号或密码错误"
-                        msg.contains("403") -> "该账号已被禁用"
-                        else -> msg.ifEmpty { "连接失败，请检查地址" }
-                    }
-                )
+                val friendly = when {
+                    msg.contains("401") || msg.contains("用户名或密码") ->
+                        getString(R.string.login_bad_credentials)
+                    msg.contains("403") -> getString(R.string.login_disabled)
+                    else -> msg.ifEmpty { getString(R.string.login_connect_failed) }
+                }
+                // 凭据类错误贴到密码框，网络类错误贴到地址框
+                if (msg.contains("401") || msg.contains("403")) {
+                    binding.usernameLayout.error = friendly
+                } else {
+                    binding.serverLayout.error = friendly
+                }
             }
         }
     }
@@ -136,9 +159,10 @@ class LoginActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun showError(msg: String) {
-        binding.errorText.text = msg
-        binding.errorText.visibility = View.VISIBLE
+    private fun clearErrors() {
+        binding.serverLayout.error = null
+        binding.usernameLayout.error = null
+        binding.passwordLayout.error = null
     }
 
     private fun setLoading(loading: Boolean) {
@@ -155,9 +179,9 @@ class LoginActivity : AppCompatActivity() {
 
     private fun syncThemeButton() {
         binding.themeButton.text = when (Prefs.themeMode) {
-            ThemeMode.DARK -> "🌙 深色"
-            ThemeMode.LIGHT -> "☀ 浅色"
-            ThemeMode.SYSTEM -> "🖥 跟随系统"
+            ThemeMode.DARK -> getString(R.string.settings_theme_dark)
+            ThemeMode.LIGHT -> getString(R.string.settings_theme_light)
+            ThemeMode.SYSTEM -> getString(R.string.settings_theme_system)
         }
     }
 
@@ -171,6 +195,7 @@ class LoginActivity : AppCompatActivity() {
         syncThemeButton()
     }
 
+    @SuppressLint("InlinedApi")
     private fun applySystemBarStyle() {
         val isLight = isLightThemeNow()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -187,8 +212,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun isLightThemeNow(): Boolean {
-        val mode = resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        return mode != android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mode != Configuration.UI_MODE_NIGHT_YES
     }
 }

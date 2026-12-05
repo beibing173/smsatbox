@@ -544,6 +544,38 @@ public sealed class MessageStore : IDisposable
         }
     }
 
+    /// <summary>
+    /// 为「替换数据库文件」做准备。
+    ///
+    /// 恢复备份时要把旧的 .db 文件换掉，但 MessageStore 手里的连接
+    /// 还占着文件句柄，Windows 上 File.Move 会报「正被使用」。
+    ///
+    /// 这个方法：
+    ///   1. 把 WAL 检查点写回主文件（不然恢复后会丢最近的事务）
+    ///   2. 关闭连接
+    ///   3. 清空连接池（Microsoft.Data.Sqlite 会缓存连接对象）
+    ///
+    /// 调用后这个 store 就不能再用了，必须重新构造 MessageStore。
+    /// </summary>
+    public void PrepareForReplace()
+    {
+        lock (_gate)
+        {
+            try
+            {
+                using var cmd = _conn.CreateCommand();
+                cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                cmd.ExecuteNonQuery();
+            }
+            catch { /* 没有 WAL 或已关闭，忽略 */ }
+
+            try { _conn.Close(); } catch { }
+        }
+
+        // 连接池里的连接也要清，否则文件还是被占着
+        try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+    }
+
     public void Dispose()
     {
         lock (_gate)

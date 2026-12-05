@@ -1,287 +1,355 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  设置页 —— Material 3
+
+  分组（每组一张 MaterialCardView）：
+    ① eSIM 管理入口（可点击行）
+    ② 连接信息（只读三行）
+    ③ 外观主题（Chip 组，替代旧 RadioButton）
+    ④ 通知（MaterialSwitch）
+    ⑤ 版本更新（按钮 + 当前版本）
+    ⑥ 退出登录（error 色 outlined 按钮）
+    ⑦ 关于
+
+  行高统一：单行 56dp / 双行 72dp（M3 list item）。
+-->
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:background="@color/bg_0">
+    android:background="?attr/colorSurface">
 
-    <LinearLayout
+    <!-- ── 大标题应用栏 ── -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBar"
+        style="@style/Widget.Material3.AppBarLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:background="?attr/colorSurface"
+        app:elevation="0dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_title"
-            android:textSize="19sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_0"
-            android:layout_marginBottom="14dp" />
-
-        <!-- eSIM 管理入口（从底部导航移入设置页） -->
-        <LinearLayout
-            android:id="@+id/esimEntryBtn"
+        <com.google.android.material.appbar.CollapsingToolbarLayout
+            android:id="@+id/collapsingToolbar"
+            style="@style/Widget.Material3.CollapsingToolbar.Large"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/bg_card"
-            android:padding="16dp"
-            android:layout_marginBottom="12dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:backgroundTint="@color/surface">
+            android:minHeight="?attr/collapsingToolbarLayoutLargeSize"
+            app:collapsedTitleTextAppearance="@style/TextAppearance.SMSATBox.CollapsedTitle"
+            app:expandedTitleTextAppearance="@style/TextAppearance.SMSATBox.Headline"
+            app:layout_scrollFlags="scroll|exitUntilCollapsed"
+            app:title="@string/settings_title"
+            app:titleEnabled="true">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="💳"
-                android:textSize="22sp"
-                android:layout_marginEnd="12dp" />
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                app:layout_collapseMode="pin"
+                app:title="" />
 
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+        </com.google.android.material.appbar.CollapsingToolbarLayout>
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="eSIM 管理"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_0" />
+    </com.google.android.material.appbar.AppBarLayout>
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="可编程 eUICC 卡的切卡、写卡与删除"
-                    android:textSize="11.5sp"
-                    android:textColor="@color/text_2"
-                    android:layout_marginTop="2dp" />
-            </LinearLayout>
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:scrollbars="none"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="›"
-                android:textSize="20sp"
-                android:textColor="@color/text_2" />
-        </LinearLayout>
-
-        <!-- 连接信息 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@drawable/bg_card"
-            android:padding="14dp">
+            android:paddingStart="@dimen/screen_margin"
+            android:paddingTop="@dimen/space_2"
+            android:paddingEnd="@dimen/screen_margin"
+            android:paddingBottom="@dimen/list_content_bottom_padding">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="连接信息"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_0" />
+            <!-- ① eSIM 管理入口 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.Card.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
-            <TextView style="@style/StatLabel" android:text="@string/settings_server"
-                android:layout_marginTop="10dp" />
-            <TextView
-                android:id="@+id/serverValue"
+                <LinearLayout
+                    android:id="@+id/esimEntryBtn"
+                    style="@style/Widget.SMSATBox.ListRow.TwoLine"
+                    android:paddingStart="@dimen/space_4"
+                    android:paddingEnd="@dimen/space_4">
+
+                    <ImageView
+                        style="@style/Widget.SMSATBox.ListIcon"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_esim" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/esim_title"
+                            android:textAppearance="@style/TextAppearance.SMSATBox.ItemTitle" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/esim_desc"
+                            android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="@dimen/icon_medium"
+                        android:layout_height="@dimen/icon_medium"
+                        android:layout_marginStart="@dimen/space_2"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ② 连接信息 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.Card.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="13sp"
-                android:textColor="@color/text_1"
-                android:text="-" />
+                android:layout_marginTop="@dimen/space_2">
 
-            <TextView style="@style/StatLabel" android:text="@string/settings_token"
-                android:layout_marginTop="8dp" />
-            <TextView
-                android:id="@+id/tokenValue"
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/card_padding">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_connection"
+                        android:textAppearance="@style/TextAppearance.SMSATBox.SectionTitle" />
+
+                    <!-- 服务器地址 -->
+                    <TextView
+                        style="@style/Widget.SMSATBox.ListLabel"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="@string/settings_server" />
+
+                    <TextView
+                        android:id="@+id/serverValue"
+                        style="@style/Widget.SMSATBox.ListValue"
+                        tools:text="https://sms.example.com" />
+
+                    <!-- Token -->
+                    <TextView
+                        style="@style/Widget.SMSATBox.ListLabel"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="@string/settings_token" />
+
+                    <TextView
+                        android:id="@+id/tokenValue"
+                        style="@style/Widget.SMSATBox.ListValue"
+                        android:fontFamily="monospace"
+                        tools:text="eyJhbG••••Xk2Q" />
+
+                    <!-- 当前账号 -->
+                    <TextView
+                        style="@style/Widget.SMSATBox.ListLabel"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="@string/settings_account" />
+
+                    <TextView
+                        android:id="@+id/userValue"
+                        style="@style/Widget.SMSATBox.ListValue"
+                        tools:text="admin" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ③ 外观主题 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.Card.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="13sp"
-                android:textColor="@color/text_1"
-                android:fontFamily="monospace"
-                android:text="-" />
+                android:layout_marginTop="@dimen/space_2">
 
-            <TextView style="@style/StatLabel" android:text="当前账号"
-                android:layout_marginTop="8dp" />
-            <TextView
-                android:id="@+id/userValue"
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/card_padding">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_theme_section"
+                        android:textAppearance="@style/TextAppearance.SMSATBox.SectionTitle" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/settings_theme_desc"
+                        android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
+
+                    <!-- 用 Filter Chip 替代旧 RadioButton，更贴 M3 -->
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/themeChips"
+                        style="@style/Widget.SMSATBox.ChipGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3">
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/theme_system"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_theme_system" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/theme_dark"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_theme_dark" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/theme_light"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_theme_light" />
+                    </com.google.android.material.chip.ChipGroup>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ④ 通知 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.Card.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="13sp"
-                android:textColor="@color/text_1"
-                android:text="-" />
+                android:layout_marginTop="@dimen/space_2">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="@dimen/list_item_height_two_line"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/card_padding"
+                    android:paddingTop="@dimen/space_3"
+                    android:paddingEnd="@dimen/card_padding"
+                    android:paddingBottom="@dimen/space_3">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_notifications"
+                            android:textAppearance="@style/TextAppearance.SMSATBox.ItemTitle" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/settings_notifications_desc"
+                            android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/notifySwitch"
+                        style="@style/Widget.SMSATBox.Switch"
+                        android:layout_marginStart="@dimen/space_2" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ⑤ 版本更新 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SMSATBox.Card.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/card_padding">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/settings_update_title"
+                            android:textAppearance="@style/TextAppearance.SMSATBox.SectionTitle" />
+
+                        <TextView
+                            android:id="@+id/currentVersion"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.SMSATBox.Label"
+                            android:textColor="?attr/colorPrimary"
+                            tools:text="v3.0.5" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/settings_update_desc"
+                        android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/updateButton"
+                        style="@style/Widget.SMSATBox.Button.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/button_height"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="@string/settings_check_update"
+                        app:cornerRadius="@dimen/corner_small" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ⑥ 退出登录（error 色） -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/logoutButton"
+                style="@style/Widget.SMSATBox.Button.Danger"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_height"
+                android:layout_marginTop="@dimen/space_4"
+                android:text="@string/settings_logout"
+                app:cornerRadius="@dimen/corner_small"
+                app:icon="@drawable/ic_logout"
+                app:iconTint="?attr/colorError" />
+
+            <!-- ⑦ 关于 -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_6"
+                android:layout_marginBottom="@dimen/space_2"
+                android:gravity="center"
+                android:text="@string/app_subtitle"
+                android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
+
         </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
-        <!-- 外观主题 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_card"
-            android:padding="14dp"
-            android:layout_marginTop="12dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_theme"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_0" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="黑白两色可随时切换，选择会被记住"
-                android:textSize="11sp"
-                android:textColor="@color/text_2"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp" />
-
-            <RadioGroup
-                android:id="@+id/themeGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <RadioButton
-                    android:id="@+id/theme_system"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_theme_system"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_1"
-                    android:buttonTint="@color/brand" />
-
-                <RadioButton
-                    android:id="@+id/theme_dark"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_theme_dark"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_1"
-                    android:buttonTint="@color/brand" />
-
-                <RadioButton
-                    android:id="@+id/theme_light"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_theme_light"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_1"
-                    android:buttonTint="@color/brand" />
-            </RadioGroup>
-        </LinearLayout>
-
-        <!-- 通知 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/bg_card"
-            android:padding="14dp"
-            android:layout_marginTop="12dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/settings_notifications"
-                android:textSize="14sp"
-                android:textColor="@color/text_0" />
-
-            <com.google.android.material.switchmaterial.SwitchMaterial
-                android:id="@+id/notifySwitch"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-
-        <!-- 更新 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_card"
-            android:padding="14dp"
-            android:layout_marginTop="12dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="版本更新"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_0" />
-
-                <TextView
-                    android:id="@+id/currentVersion"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textSize="12sp"
-                    android:textColor="@color/brand"
-                    android:text="v1.0.0" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="直连 GitHub Release 检查，不经过 Server 中转"
-                android:textSize="11sp"
-                android:textColor="@color/text_2"
-                android:layout_marginTop="4dp" />
-
-            <Button
-                android:id="@+id/updateButton"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:text="@string/settings_check_update"
-                android:textSize="13sp"
-                android:textColor="@color/text_0"
-                android:background="@drawable/bg_input"
-                 />
-        </LinearLayout>
-
-        <!-- 退出 -->
-        <Button
-            android:id="@+id/logoutButton"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="16dp"
-            android:text="@string/settings_logout"
-            android:textSize="14sp"
-            android:textColor="@color/danger"
-            android:background="@drawable/bg_input"
-             />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/app_subtitle"
-            android:textSize="11sp"
-            android:textColor="@color/text_2"
-            android:gravity="center"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="10dp" />
-
-    </LinearLayout>
-</ScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

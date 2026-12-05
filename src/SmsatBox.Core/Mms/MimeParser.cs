@@ -354,9 +354,12 @@ public static class MimeParser
 
     private static MmsMessage WithLayout(MmsMessage msg, SmilLayout? layout, List<string> extraWarnings)
     {
-        if (extraWarnings.Count == 0) return msg;
-
+        // ★ 必须无条件重建对象（而不是「没告警就返回 msg」）：
+        //   Layout 是 init-only 属性，只能通过新对象设置。
+        //   早期版本在无告警时直接返回 msg，导致解析出来的 SMIL 布局
+        //   被静默丢弃 —— 测试里表现就是「布局 0 屏」。
         var all = msg.Warnings.Concat(extraWarnings).Distinct().ToList();
+
         return new MmsMessage
         {
             Sender = msg.Sender,
@@ -624,8 +627,10 @@ public static class MimeParser
     private static MmsPart? ParseStandardPart(string segment, int index, List<string> warnings)
     {
         var split = FindHeaderEnd(segment);
+
+        // FindHeaderEnd 返回的已经是「正文第一个字节」的下标
         var headerText = split >= 0 ? segment[..split] : segment;
-        var bodyStart = split >= 0 ? split + 1 : segment.Length;
+        var bodyStart = split >= 0 ? split : segment.Length;
 
         var headers = ParsePartHeaders(headerText);
 
@@ -662,14 +667,18 @@ public static class MimeParser
     ///
     /// ★ 必须按「连续两个换行」找，不能只找第一个 '\n'：
     ///   part 头可能有多行（Content-Type 带参数会折行）。
+    /// ★ 返回的是**正文第一个字节**的下标（跳过整个空行），
+    ///   早期版本少加了 1，导致每个 part 的数据都多出一个前导换行 ——
+    ///   对文本只是多个空白，对二进制（图片）就是整整一个坏字节，
+    ///   解码出来的图会偏移/花屏。
     /// </summary>
     private static int FindHeaderEnd(string segment)
     {
-        var lf = segment.IndexOf("\n\n", StringComparison.Ordinal);
-        var crlf = segment.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        var lf = segment.IndexOf("\n\n", StringComparison.Ordinal);      // 位置 i, i+1
+        var crlf = segment.IndexOf("\r\n\r\n", StringComparison.Ordinal); // 位置 i..i+3
 
-        if (crlf >= 0 && (lf < 0 || crlf < lf)) return crlf + 3;
-        if (lf >= 0) return lf;
+        if (crlf >= 0 && (lf < 0 || crlf < lf)) return crlf + 4;
+        if (lf >= 0) return lf + 2;
 
         return -1;
     }

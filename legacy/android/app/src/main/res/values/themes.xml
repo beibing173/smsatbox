@@ -20,7 +20,14 @@
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <style name="Theme.SMSATBOX" parent="Theme.Material3.DayNight.NoActionBar">
+    <!--
+      ⚠ 结构说明（很重要）
+      Android 的资源覆盖规则是：values-night/themes.xml 里只要重新声明了同名 style，
+      就会**整条替换** values/themes.xml 里的那条，而不是逐条合并。
+      所以这里把「深浅色共用的全部内容」拆到 Theme.SMSATBOX.Base，
+      values-night 只用一个只有两三行的子样式去覆盖，避免整站配色被抹掉。
+    -->
+    <style name="Theme.SMSATBOX.Base" parent="Theme.Material3.DayNight.NoActionBar">
 
         <!-- ============ M3 主色（Primary） ============ -->
         <item name="colorPrimary">@color/m3_primary</item>
@@ -83,10 +90,14 @@
         <item name="colorCodeContainer">@color/m3_primary_container</item>
         <item name="colorOnCodeContainer">@color/m3_on_primary_container</item>
 
-        <!-- ============ 系统栏 ============ -->
-        <!-- 透明状态栏让 windowBackground(表面色) 直接顶到屏幕顶部，视觉更连贯 -->
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- ============ 系统栏 ============
+             用与内容同色的不透明系统栏：
+               · 状态栏 = surface（与各页 AppBarLayout 同色，视觉上连成一片）
+               · 导航栏 = surfaceContainer（与底部 NavigationBar 同色）
+             不加 WindowInsets 代码，minSdk 24 也能稳定工作，
+             不会出现内容压在状态栏/手势条下面的情况。 -->
+        <item name="android:statusBarColor">@color/m3_surface</item>
+        <item name="android:navigationBarColor">@color/m3_surface_container</item>
         <!-- 浅色背景下系统栏图标用深色 -->
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowBackground">@color/m3_surface</item>
@@ -129,8 +140,11 @@
 
     </style>
 
+    <!-- 浅色下实际使用的主题 -->
+    <style name="Theme.SMSATBOX" parent="Theme.SMSATBOX.Base" />
+
     <!--
-      兼容入口：登录页在 AndroidManifest 里显式指定了 Theme.SMSATBOX，
+      兼容入口：AndroidManifest 里引用 Theme.SMSATBOX，
       这里保留 Light 别名，避免外部（CI / 旧文档）引用出错。
     -->
     <style name="Theme.SMSATBOX.Light" parent="Theme.SMSATBOX" />

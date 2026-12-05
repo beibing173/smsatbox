@@ -206,37 +206,43 @@ internal sealed class MmsPduReader
     public string ReadEncodedStringValue()
     {
         if (Peek() >= 0x20)
-            return ReadTextString();
+            return DecodeStringBytes(ReadTextString(), null);
 
-        var lenStart = _pos;
-        var valueLength = ReadValueLength();
+        var len = ReadValueLength();
+
+        // ★ 长度是「字符集字节 + 字符串（含结尾 0）」的总字节数。
+        //   用它划定本字符串的硬边界，防止畸形数据里读飞。
+        var limit = Math.Min(End, _pos + len);
+
         var charsetByte = ReadByte();
-
         var charsetName = MmsTokens.MapCharset(charsetByte);
 
-        // 用 value-length 界定这个字符串的实际范围，防止末尾缺 0x00 时读飞
-        var payloadStart = _pos;
-        var payloadEnd = Math.Min(End, lenStart + valueLength);
+        var raw = ReadTextStringRaw(limit);
 
-        var text = ReadTextStringRaw(payloadEnd);
+        return DecodeStringBytes(raw, charsetName);
+    }
 
-        // 长度字段有时把「长度字节本身」也算进去，多算 1~2 字节。
-        // 这里以 text-string 自己的 0x00 为准，长度只作为上限保护。
-        _ = payloadEnd;
-        _ = payloadStart;
-
-        if (charsetName is null) return text;
+    /// <summary>
+    /// 把「按 Latin1 取出的伪字符串」还原成字节再按目标字符集解码。
+    ///
+    /// 为什么这样绕：ReadTextString 返回的是 Latin1 字符串，
+    /// 每个 char 就是一个字节原值（0~255 一一对应），
+    /// 所以再取回 Latin1 字节是无损的。这样解析器内部只需要
+    /// 一种字符串表示，不用到处传 byte[]。
+    /// </summary>
+    private static string DecodeStringBytes(string latin1Text, string? charsetName)
+    {
+        if (string.IsNullOrEmpty(latin1Text)) return "";
+        if (charsetName is null) return latin1Text;
 
         try
         {
-            var enc = Encoding.GetEncoding(charsetName);
-            // 之前是按 Latin1 取的「假宽字符」，这里换回真实字节再按目标编码解
-            var raw = Encoding.Latin1.GetBytes(text);
-            return enc.GetString(raw);
+            var bytes = Encoding.Latin1.GetBytes(latin1Text);
+            return Encoding.GetEncoding(charsetName).GetString(bytes);
         }
         catch (ArgumentException)
         {
-            return text;    // 不认识的编码名，退回 Latin1，至少不丢数据
+            return latin1Text;    // 不认识的编码名，退回 Latin1，至少不丢数据
         }
     }
 
@@ -283,10 +289,12 @@ internal sealed class MmsPduReader
 
         if (first < 31)
         {
-            // ① 通用形式：长度包住整段
-            var generalStart = _pos;
+            // ① 通用形式：value-length 包住「媒体类型 + 参数」
             var generalLen = ReadValueLength();
-            var generalEnd = Math.Min(End, generalStart + generalLen);
+
+            // ★ 长度是「值的字节数」，不含长度字节本身，
+            //   所以边界从「读完长度之后的位置」开始算。
+            var generalEnd = Math.Min(End, _pos + generalLen);
 
             if (Eof) return false;
 
@@ -319,10 +327,15 @@ internal sealed class MmsPduReader
             return mime.Length > 0;
         }
 
-        // ③ well-known 短整数
+        // ③ well-known 短整数。
+        // ★ 这一形式后面同样可以跟参数（例如 image/jpeg 带 name 参数），
+        //   早期版本这里直接 return，导致 multipart 的 start 参数被丢掉，
+        //   SearchCheck / SelfCheck 定位不到 multipart 体就是这么来的。
         wellKnown = ReadShortInteger();
         mime = MmsTokens.MapContentType(wellKnown.Value)
                ?? $"application/x-wap-{wellKnown.Value:x2}";
+
+        ReadContentTypeParams(ref mime, ref start, ref charset, End);
         return true;
     }
 
@@ -531,31 +544,33 @@ internal sealed class MmsPduWriter
     public void WriteAbsoluteDate(DateTimeOffset when)
     {
         var seconds = Math.Max(0, when.ToUnixTimeSeconds());
-        var payloadAppend = new List<byte>();
-        payloadAppend.Add(MmsTokens.ValueAbsolute);
-        payloadAppend.AddRange(EncodeLongInteger(seconds));
 
-        WriteValueLength(payloadAppend.Count);
-        _buf.AddRange(payloadAppend);
+        var payload = new List<byte>();
+        payload.Add(MmsTokens.ValueAbsolute);
+        payload.AddRange(EncodeLongInteger(seconds));
+
+        WriteValueLength(payload.Count);
+        _buf.AddRange(payload);
     }
 
     /// <summary>
     /// 相对时间字段（Expiry-relative）：
-    /// value-length { relative-token(0x81) + Uint(秒) }。
+    /// { relative-token(0x81) + Uint(秒) }，**不套 value-length**。
     ///
-    /// ★ 发送方向用相对时间而不是绝对时间：手机时钟不可信，
-    ///   MMSC 只把相对值当「从现在起 N 秒」，不会因为端侧时区错而立刻过期。
+    /// ★ 这里曾经套了一层 value-length，导致解析端多读了一个字节，
+    ///   过期时间变成「几小时前」—— 已由 round-trip 测试抓出。
+    ///   规范里 Expiry-value 有两种平铺形式：
+    ///     Expiry-value = Value-length (Absolute-token Date-value | Relative-token Delta-seconds-value)
+    ///                  | (Absolute-token Date-value | Relative-token Delta-seconds-value)
+    ///   两种都合法，但平铺形式最省字节、也最不容易解析错，
+    ///   所以我们写平铺的，同时解析端两种都认。
     /// </summary>
     public void WriteRelativeDate(int seconds)
     {
         seconds = Math.Max(0, seconds);
 
-        var payload = new List<byte>();
-        payload.Add(MmsTokens.ValueRelative);
-        payload.AddRange(EncodeUint(seconds));
-
-        WriteValueLength(payload.Count);
-        _buf.AddRange(payload);
+        _buf.Add(MmsTokens.ValueRelative);
+        _buf.AddRange(EncodeUint(seconds));
     }
 
     /// <summary>单独编码 Long-integer（不写进主缓冲）。</summary>

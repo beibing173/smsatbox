@@ -1,6 +1,7 @@
 package com.smsatbox.app.ui
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -10,6 +11,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.smsatbox.app.Prefs
+import com.smsatbox.app.R
 import com.smsatbox.app.databinding.FragmentEsimBinding
 import org.json.JSONObject
 
@@ -22,6 +24,11 @@ import org.json.JSONObject
  *   用 WebView 直接复用，三端行为天然一致，也便于后续独立升级。
  *
  * 登录态通过注入 localStorage 传递，用户无需在本页重新登录。
+ *
+ * M3 要点：
+ *  · 大标题栏 + 返回按钮
+ *  · 未配置服务器时显示 M3 空状态（图标 + 说明文字），不再是一片空白
+ *  · 页面加载期间显示 CircularProgressIndicator
  */
 class EsimFragment : androidx.fragment.app.Fragment() {
 
@@ -59,9 +66,18 @@ class EsimFragment : androidx.fragment.app.Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        // eSIM 页不需要刷新 FAB
+        (activity as? MainActivity)?.setFabVisible(false)
+
+        // 返回按钮：回到设置页
+        binding.toolbar.setNavigationOnClickListener {
+            (activity as? MainActivity)?.openSettings()
+        }
+
         val server = siteRoot(Prefs.serverUrl)
         if (server.isEmpty()) {
-            binding.hintText.text = "请先在设置里填写服务器地址"
+            binding.loading.visibility = View.GONE
+            binding.webView.visibility = View.GONE
             binding.hintText.visibility = View.VISIBLE
             return
         }
@@ -71,6 +87,8 @@ class EsimFragment : androidx.fragment.app.Fragment() {
         val user = JSONObject().apply {
             put("username", Prefs.userName)
         }.toString()
+
+        binding.loading.visibility = View.VISIBLE
 
         binding.webView.apply {
             settings.apply {
@@ -88,10 +106,16 @@ class EsimFragment : androidx.fragment.app.Fragment() {
             evaluateJavascript(inject, null)
 
             webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     // 每次导航后重新注入，避免刷新丢失
                     view?.evaluateJavascript(inject, null)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    // 首屏渲染完成后收起加载指示器
+                    if (_binding != null) binding.loading.visibility = View.GONE
                 }
 
                 override fun shouldOverrideUrlLoading(

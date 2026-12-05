@@ -1,20 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  主界面布局：悬空式底部导航（参考 FlClash 的 navigation dock 设计）
+  主界面 —— Material 3 骨架
 
-  为什么不用 MaterialCardView？
-    部分国产 ROM 对 MaterialCardView 的 stroke/elevation 组合有兼容问题，
-    偶发 inflate 崩溃。这里改用 FrameLayout + 圆角 drawable + elevation，
-    视觉效果一致，依赖更少更稳。
+  ┌──────────────────────────────┐
+  │  Fragmet 内容区（FAB 浮在右下）│
+  │                              │
+  └──────────────────────────────┘
+  ┌──────────────────────────────┐
+  │  NavigationBar（消息/设备/设置）│  ← M3 NavigationBar
+  └──────────────────────────────┘
+
+  说明：
+    · 底部导航用 M3 的 NavigationBar 样式（Widget.SMSATBox.NavBar），
+      选中项是 secondaryContainer 药丸指示器，取代旧的悬空玻璃 Dock
+    · 内容区铺到导航栏上方（而不是被它压住），
+      这样列表能滚到最后一项；列表内部再留 paddingBottom 避让
+    · 不再用 MaterialCardView 包裹 Dock —— M3 的 NavigationBar 自带表面色
 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_0">
+    android:background="?attr/colorSurface">
 
-    <!-- 内容区铺满全屏，导航栏浮在上层 -->
+    <!-- 内容区：Fragment 容器 -->
     <FrameLayout
         android:id="@+id/container"
         android:layout_width="0dp"
@@ -22,35 +32,31 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent" />
+        app:layout_constraintBottom_toTopOf="@id/navView" />
 
-    <!-- 悬空导航 Dock -->
-    <FrameLayout
-        android:id="@+id/navDock"
+    <!-- 全局 FAB：在消息页是「刷新」，由 Fragment 控制显隐 -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab"
+        style="@style/Widget.Material3.FloatingActionButton.Primary"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="@dimen/fab_margin"
+        android:contentDescription="@string/refresh"
+        android:src="@drawable/ic_refresh"
+        app:layout_constraintBottom_toTopOf="@id/navView"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:maxImageSize="24dp" />
+
+    <!-- M3 底部导航栏（NavigationBarView 的具体实现） -->
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/navView"
+        style="@style/Widget.SMSATBox.NavBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="18dp"
-        android:layout_marginEnd="18dp"
-        android:layout_marginBottom="14dp"
-        android:background="@drawable/bg_nav_dock"
-        android:elevation="10dp"
-        android:outlineProvider="background"
+        android:background="?attr/colorSurfaceContainer"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <com.google.android.material.bottomnavigation.BottomNavigationView
-            android:id="@+id/navView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@android:color/transparent"
-            app:elevation="0dp"
-            app:itemIconTint="@color/nav_item_color"
-            app:itemTextColor="@color/nav_item_color"
-            app:itemIconSize="22dp"
-            app:labelVisibilityMode="labeled"
-            app:menu="@menu/bottom_nav" />
-
-    </FrameLayout>
+        app:layout_constraintEnd_toEndOf="parent"
+        app:menu="@menu/bottom_nav" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

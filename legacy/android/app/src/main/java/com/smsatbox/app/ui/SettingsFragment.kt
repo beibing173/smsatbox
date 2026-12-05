@@ -5,10 +5,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.smsatbox.app.BuildConfig
 import com.smsatbox.app.Prefs
 import com.smsatbox.app.R
@@ -21,6 +21,13 @@ import kotlinx.coroutines.launch
 
 /**
  * 设置页：连接信息、外观主题、消息通知、独立升级、退出登录。
+ *
+ * M3 要点：
+ *  · 每个分组一张 MaterialCardView（描边样式，低强调）
+ *  · 主题选择用 Filter Chip 组（替代旧 RadioButton）
+ *  · 通知开关用 MaterialSwitch
+ *  · 所有对话框走 MaterialAlertDialogBuilder（28dp 圆角）
+ *  · 提示统一 Snackbar
  */
 class SettingsFragment : Fragment() {
 
@@ -39,37 +46,36 @@ class SettingsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        // FAB 在设置页无意义
+        (activity as? MainActivity)?.setFabVisible(false)
+
         // eSIM 管理入口（从底部导航移到这里）
         binding.esimEntryBtn.setOnClickListener {
             (activity as? MainActivity)?.openEsim()
         }
 
-        binding.serverValue.text = Prefs.serverUrl.ifEmpty { "未配置" }
+        binding.serverValue.text = Prefs.serverUrl.ifEmpty { getString(R.string.settings_not_configured) }
         binding.tokenValue.text = maskToken(Prefs.token)
-        binding.userValue.text = Prefs.userName.ifEmpty { "—" }
+        binding.userValue.text = Prefs.userName.ifEmpty { getString(R.string.settings_dash) }
         binding.currentVersion.text = "v${BuildConfig.APP_VERSION}"
 
-        // 主题选择（三档：跟随系统 / 深色 / 浅色）
-        binding.themeGroup.check(
+        // 主题选择（三档：跟随系统 / 深色 / 浅色）—— Chip 单选
+        binding.themeChips.check(
             when (Prefs.themeMode) {
                 ThemeMode.DARK -> R.id.theme_dark
                 ThemeMode.LIGHT -> R.id.theme_light
                 else -> R.id.theme_system
             }
         )
-        binding.themeGroup.setOnCheckedChangeListener { _, checkedId ->
-            val mode = when (checkedId) {
+        binding.themeChips.setOnCheckedStateChangeListener { _, checkedIds ->
+            val mode = when (checkedIds.firstOrNull()) {
                 R.id.theme_dark -> ThemeMode.DARK
                 R.id.theme_light -> ThemeMode.LIGHT
                 else -> ThemeMode.SYSTEM
             }
-            if (mode == Prefs.themeMode) return@setOnCheckedChangeListener
+            if (mode == Prefs.themeMode) return@setOnCheckedStateChangeListener
             ThemeApplier.set(requireContext(), mode)
-            Toast.makeText(
-                requireContext(),
-                "主题：" + ThemeApplier.label(mode),
-                Toast.LENGTH_SHORT
-            ).show()
+            showSnack("${getString(R.string.settings_theme)}：${ThemeApplier.label(mode)}")
         }
 
         // 通知开关
@@ -94,17 +100,17 @@ class SettingsFragment : Fragment() {
                 val release = UpdateChecker.fetchLatest()
                 when {
                     release == null -> {
-                        toast("无法获取版本信息（仓库可能还没有 Release）")
+                        showSnack(getString(R.string.update_no_release))
                     }
                     !UpdateChecker.isNewer(release.version) -> {
-                        toast(getString(R.string.update_latest) + "（v${BuildConfig.APP_VERSION}）")
+                        showSnack(getString(R.string.update_latest) + "（v${BuildConfig.APP_VERSION}）")
                     }
                     else -> {
                         showUpdateDialog(release.version, release.body, release.apkAsset()?.downloadUrl)
                     }
                 }
             } catch (e: Exception) {
-                toast(e.message ?: getString(R.string.update_failed))
+                showSnack(e.message ?: getString(R.string.update_failed))
             } finally {
                 if (_binding != null) {
                     binding.updateButton.isEnabled = true
@@ -116,16 +122,16 @@ class SettingsFragment : Fragment() {
 
     private fun showUpdateDialog(version: String, notes: String, url: String?) {
         if (url == null) {
-            AlertDialog.Builder(requireContext())
+            MaterialAlertDialogBuilder(requireContext())
                 .setTitle("${getString(R.string.update_available)} v$version")
-                .setMessage("该版本未提供 APK 附件，请前往 Release 页面下载。")
-                .setPositiveButton("知道了", null)
+                .setMessage(R.string.update_no_apk)
+                .setPositiveButton(R.string.got_it, null)
                 .show()
             return
         }
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
             .setTitle("${getString(R.string.update_available)} v$version")
-            .setMessage(notes.take(600).ifEmpty { "包含若干改进与修复。" })
+            .setMessage(notes.take(600).ifEmpty { getString(R.string.update_default_notes) })
             .setPositiveButton(R.string.update_download) { _, _ -> downloadAndInstall(url) }
             .setNegativeButton(R.string.update_later, null)
             .show()
@@ -136,28 +142,31 @@ class SettingsFragment : Fragment() {
 
         // 没有「安装未知应用」权限时先引导授权
         if (!ApkInstaller.canInstall(ctx)) {
-            AlertDialog.Builder(ctx)
-                .setTitle("需要安装权限")
-                .setMessage("安装新版本需要允许本应用安装未知来源应用。")
-                .setPositiveButton("去授权") { _, _ -> ApkInstaller.openInstallPermission(ctx) }
-                .setNegativeButton("取消", null)
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.update_need_permission_title)
+                .setMessage(R.string.update_need_permission_message)
+                .setPositiveButton(R.string.update_grant) { _, _ ->
+                    ApkInstaller.openInstallPermission(ctx)
+                }
+                .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
 
-        // 用 MaterialAlertDialog + 进度条替代已废弃的 ProgressDialog
-        val progressBar = android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+        // 用 MaterialAlertDialog + Material 进度条替代已废弃的 ProgressDialog
+        val progressBar = com.google.android.material.progressindicator.LinearProgressIndicator(ctx).apply {
             max = 100
             progress = 0
-            val pad = (16 * ctx.resources.displayMetrics.density).toInt()
+            isIndeterminate = false
+            val pad = resources.getDimensionPixelSize(R.dimen.space_6)
             setPadding(pad, pad, pad, pad)
         }
 
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(getString(R.string.update_downloading))
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.update_downloading)
             .setView(progressBar)
             .setCancelable(false)
-            .setNegativeButton("取消", null)
+            .setNegativeButton(R.string.cancel, null)
             .create()
 
         var canceled = false
@@ -178,7 +187,7 @@ class SettingsFragment : Fragment() {
                 if (!canceled) ApkInstaller.install(ctx, apk)
             } catch (e: Exception) {
                 if (dialog.isShowing) dialog.dismiss()
-                toast(e.message ?: getString(R.string.update_failed))
+                showSnack(e.message ?: getString(R.string.update_failed))
             }
         }
     }
@@ -186,27 +195,28 @@ class SettingsFragment : Fragment() {
     // ------------------------------------------------------------------
 
     private fun confirmLogout() {
-        AlertDialog.Builder(requireContext())
-            .setTitle("退出登录")
-            .setMessage("退出后需要重新填写 Token 才能查看消息。")
-            .setPositiveButton("退出") { _, _ ->
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.settings_logout_title)
+            .setMessage(R.string.settings_logout_message)
+            .setPositiveButton(R.string.settings_logout) { _, _ ->
                 Prefs.clearSession()
                 val intent = Intent(requireContext(), LoginActivity::class.java)
                 intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 startActivity(intent)
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
     private fun maskToken(token: String): String {
-        if (token.isEmpty()) return "未配置"
+        if (token.isEmpty()) return getString(R.string.settings_not_configured)
         return if (token.length <= 12) "••••••"
         else "${token.take(6)}••••${token.takeLast(4)}"
     }
 
-    private fun toast(msg: String) {
-        if (isAdded) Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+    private fun showSnack(message: String) {
+        if (!isAdded || _binding == null) return
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
     }
 
     override fun onDestroyView() {

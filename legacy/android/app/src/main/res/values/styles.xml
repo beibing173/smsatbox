@@ -311,6 +311,21 @@
         <item name="android:focusable">false</item>
     </style>
 
+    <!-- 列表里的字段名（LabelSmall / onSurfaceVariant） -->
+    <style name="Widget.SMSATBox.ListLabel" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- 列表里的字段值（BodyMedium / onSurface） -->
+    <style name="Widget.SMSATBox.ListValue" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
     <!-- 行内图标容器（40dp 圆形底） -->
     <style name="Widget.SMSATBox.ListIcon">
         <item name="android:layout_width">@dimen/list_icon_container</item>
@@ -323,17 +338,51 @@
 
     <!-- ================================================================
          统计数字块（消息总览 4 格）
-         用色调容器区分，不再用描边小方块
+         用 MaterialCardView + 色调容器，取代旧的描边小方块
          ================================================================ -->
-    <style name="Widget.SMSATBox.StatCell" parent="Widget.SMSATBox.Card.Outlined">
+    <style name="Widget.SMSATBox.StatCell" parent="Widget.Material3.CardView.Filled">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <item name="android:layout_marginEnd">@dimen/space_2</item>
-        <item name="android:layout_marginBottom">0dp</item>
         <item name="cardBackgroundColor">?attr/colorSurfaceContainerHigh</item>
-        <item name="strokeWidth">0dp</item>
+        <item name="cardCornerRadius">@dimen/stat_cell_corner</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Medium</item>
         <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
+    <!-- 统计块内部容器 -->
+    <style name="Widget.SMSATBox.StatCellInner" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">@dimen/stat_cell_padding</item>
+    </style>
+
+    <!-- 统计项名称：LabelSmall -->
+    <style name="Widget.SMSATBox.StatLabel" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- 统计数值：TitleLarge -->
+    <style name="Widget.SMSATBox.StatValue" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- 设备页用的紧凑数值：TitleMedium（四格更窄，避免折行） -->
+    <style name="Widget.SMSATBox.StatValueSmall" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
     <!-- ================================================================
@@ -351,54 +400,56 @@
     </style>
 
     <!-- ================================================================
-         兼容桥接（旧样式名，界面尚未迁移完成前保留，全部迁移后删除）
+         标签（Tag）—— 消息卡片顶部的类型 / 卡槽小标签
+         用 tonal 容器色，比旧版的描边小方块更贴 M3
+         ================================================================ -->
+    <style name="Widget.SMSATBox.Tag" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">@dimen/space_2</item>
+        <item name="android:paddingEnd">@dimen/space_2</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+        <item name="android:background">@drawable/bg_tag_neutral</item>
+        <item name="android:textAppearance">?attr/textAppearanceLabelSmall</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- 强调版：用 primary 容器色（卡槽标签） -->
+    <style name="Widget.SMSATBox.Tag.Tonal">
+        <item name="android:background">@drawable/bg_tag_tonal</item>
+        <item name="android:textColor">?attr/colorOnPrimaryContainer</item>
+    </style>
+
+    <!-- 成功版（在线状态） -->
+    <style name="Widget.SMSATBox.Tag.Success">
+        <item name="android:background">@drawable/bg_tag_success</item>
+        <item name="android:textColor">?attr/colorOnSuccessContainer</item>
+    </style>
+
+    <!-- 警告版（离线 / 无信号） -->
+    <style name="Widget.SMSATBox.Tag.Warning">
+        <item name="android:background">@drawable/bg_tag_warning</item>
+        <item name="android:textColor">?attr/colorOnWarningContainer</item>
+    </style>
+
+    <!-- ================================================================
+         旧样式名的兼容别名
+         ────────────────────────────────────────────────────────────────
+         全部界面已迁移到 Widget.SMSATBox.* / TextAppearance.SMSATBox.*，
+         这里只保留几个**别名**指向新样式，避免任何遗漏引用报错。
+         不再保留带具体色值/尺寸的旧实现（那些已随布局一起删除）。
          ================================================================ -->
 
     <style name="Text_Title" parent="TextAppearance.SMSATBox.ItemTitle" />
     <style name="Text_Body" parent="TextAppearance.SMSATBox.Body" />
     <style name="Text_Caption" parent="TextAppearance.SMSATBox.Caption" />
 
-    <style name="Card_Surface">
-        <item name="cardBackgroundColor">@color/surface</item>
-        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
-        <item name="cardElevation">0dp</item>
-        <item name="strokeColor">@color/line</item>
-        <item name="strokeWidth">1dp</item>
-    </style>
-
     <style name="Button_Primary" parent="Widget.SMSATBox.Button" />
-
     <style name="Button_Ghost" parent="Widget.SMSATBox.Button.Text" />
 
-    <style name="StatCell">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:orientation">vertical</item>
-        <item name="android:background">@drawable/bg_card</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-        <item name="android:paddingTop">9dp</item>
-        <item name="android:paddingBottom">9dp</item>
-        <item name="android:layout_marginStart">3dp</item>
-        <item name="android:layout_marginEnd">3dp</item>
-    </style>
-
-    <style name="StatLabel">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textSize">11sp</item>
-        <item name="android:textColor">@color/text_2</item>
-    </style>
-
-    <style name="StatValue">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textSize">19sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/text_0</item>
-        <item name="android:layout_marginTop">2dp</item>
-    </style>
+    <style name="StatLabel" parent="Widget.SMSATBox.StatLabel" />
+    <style name="StatValue" parent="Widget.SMSATBox.StatValue" />
 
     <style name="NavActiveIndicator" parent="Widget.SMSATBox.NavBar.ActiveIndicator" />
 

@@ -22,6 +22,12 @@ import com.smsatbox.app.ui.MainActivity
  *  - Android 8.0+ 走通知渠道；以下版本不用渠道
  *  - Android 13+ 才需要 POST_NOTIFICATIONS 运行时权限
  *  - Android 12+ 要求 PendingIntent 显式指定可变性；以下版本没有该 FLAG
+ *
+ * Material 3 相关：
+ *  - 通知栏是系统渲染的，取不到 ?attr/ 主题属性，
+ *    所以强调色统一引用 @color/notify_accent（values / values-night 各有适配）
+ *  - 用 BigTextStyle 展开正文，验证码额外用 SubText + 动作按钮
+ *  - 类别 / 优先级遵循 M3 的通知规范（CATEGORY_MESSAGE + HIGH）
  */
 object Notifier {
 
@@ -53,6 +59,7 @@ object Notifier {
         }
         val pending = PendingIntent.getActivity(ctx, msg.id, intent, pendingFlags())
 
+        // 标题：类型 + 卡槽。emoji 在通知栏里比矢量图标更稳（小图标必须是纯白剪影）
         val title = buildString {
             if (msg.isCall) append("📞 未接来电") else append("💬 新短信")
             append(" · ")
@@ -64,7 +71,7 @@ object Notifier {
                 append(msg.sender)
                 append("：")
             }
-            append(if (msg.isCall) "未接来电" else msg.content.take(120))
+            append(if (msg.isCall) ctx.getString(R.string.kind_missed_call) else msg.content.take(120))
         }
 
         val builder = NotificationCompat.Builder(ctx, SmsatApp.CHANNEL_MESSAGES)
@@ -78,12 +85,17 @@ object Notifier {
             .setContentIntent(pending)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
+            // 强调色：Android 12+ 通知图标/按钮会用它着色
+            .setColor(ContextCompat.getColor(ctx, R.color.notify_accent))
+            .setColorized(false)
 
-        if (!msg.code.isNullOrEmpty()) {
-            builder.setSubText("验证码 ${msg.code}")
+        // 验证码：子标题展示 + 一键复制动作
+        val code = msg.code
+        if (!code.isNullOrEmpty()) {
+            builder.setSubText("验证码 $code")
             val copyIntent = Intent(ctx, CopyReceiver::class.java).apply {
                 action = CopyReceiver.ACTION_COPY
-                putExtra(CopyReceiver.EXTRA_TEXT, msg.code)
+                putExtra(CopyReceiver.EXTRA_TEXT, code)
             }
             val copyPending = PendingIntent.getBroadcast(
                 ctx, msg.id + 100000, copyIntent, pendingFlags()

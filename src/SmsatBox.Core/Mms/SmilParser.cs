@@ -199,27 +199,31 @@ public static class SmilParser
 
     /// <summary>
     /// 从一个容器里提取展示元素：img / text / video / audio / ref。
+    ///
+    /// ★ 正则的坑（实测踩过）：属性段用 &lt;[^&gt;]*&gt; 的贪婪/非贪婪组合时，
+    ///   &lt;img src="a.jpg"/&gt; 这种自闭合写法会匹配失败或被误吞。
+    ///   这里改成「匹配到标签结束符」的写法：/&gt; 和 &gt; 都作为终止，
+    ///   属性窗口限制在 400 字符内以防畸形数据导致的回溯。
     /// </summary>
     private static IReadOnlyList<SmilSlideItem> ParseItems(string container)
     {
         var items = new List<SmilSlideItem>();
 
-        // 逐种元素类型扫。用非贪婪的属性窗口，避免跨标签。
         foreach (var kind in new[] { "img", "text", "video", "audio", "ref" })
         {
-            var pattern = $@"<\s*{kind}\b([^>]{{0,400}}?)/?\s*(?:>|/\s*>)";
+            var pattern = $@"<\s*{kind}\b([^<>]{{0,400}}?)\s*/?\s*>";
 
             foreach (Match m in Regex.Matches(container, pattern,
                          RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             {
-                var attrs = m.Groups[1].Value;
+                var attrs = m.Groups[1].Value.TrimEnd('/', ' ', '\t', '\r', '\n');
 
                 var src = Attribute(attrs, "src");
                 var region = Attribute(attrs, "region");
 
                 // text 元素可以没有 src，正文直接写在标签里：
                 //   <text region="Text">你好</text>
-                // 这种情况保留一个空 src，让上层按「内联文本」处理。
+                // 这种情况保留内联文本，让上层按「内联文本」处理。
                 var inline = ExtractInlineText(container, m.Index, kind);
 
                 items.Add(new SmilSlideItem

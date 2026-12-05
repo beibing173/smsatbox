@@ -1,30 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  SMSATBOX · Material Design 3 主题（深色覆盖部分）
+  SMSATBOX · 深色主题覆盖
 
-  说明：
-    parent 依旧是 Theme.SMSATBOX（它继承 Theme.Material3.DayNight.NoActionBar），
-    颜色角色全部由 values-night/colors.xml 提供，这里只覆盖
-    「必须随深浅色改变、且不是颜色资源」的属性。
+  ⚠ 只写「必须随深浅色改变、且不是普通颜色资源」的属性。
+     颜色角色（colorPrimary / colorSurface …）全部由 values-night/colors.xml
+     以同名资源的方式自动接管，不需要在这里重复映射 ——
+     重复写反而容易漏项，一旦漏了就会退回 Material 默认色。
+
+  这里重声明的 Theme.SMSATBOX 会**整条替换** values/themes.xml 里的同名样式，
+  所以其它共用内容都放在 Theme.SMSATBOX.Base 里，通过 parent 继承下来。
 -->
 <resources>
 
-    <!--
-      深色主题：parent 与浅色一致，仍是 Material3 的 DayNight 基线，
-      颜色角色全部改由 values-night/colors.xml 提供，
-      这里只覆盖「必须随深浅色改变、且不是颜色资源」的属性。
-    -->
-    <style name="Theme.SMSATBOX" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.SMSATBOX" parent="Theme.SMSATBOX.Base">
 
-        <!-- 系统栏：深色背景下状态栏/导航栏图标改为浅色 -->
+        <!-- 系统栏：深色背景下状态栏 / 导航栏图标改为浅色 -->
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
 
-        <item name="android:windowBackground">@color/m3_surface</item>
+        <!-- 系统栏底色换成深色版本（与内容同色，视觉连片） -->
+        <item name="android:statusBarColor">@color/m3_surface</item>
+        <item name="android:navigationBarColor">@color/m3_surface_container</item>
 
-        <!-- 深色下开启动态配色时，用 Dark 版覆盖层 -->
+        <!-- 动态配色在深色下换用 Dark 覆盖层 -->
         <item name="dynamicColorThemeOverlay">@style/ThemeOverlay.Material3.DynamicColors.Dark</item>
 
     </style>
+
+    <!-- 兼容别名：与浅色保持一致的继承关系 -->
+    <style name="Theme.SMSATBOX.Light" parent="Theme.SMSATBOX" />
 
 </resources>

@@ -4,20 +4,28 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.smsatbox.app.R
 import com.smsatbox.app.data.ApiClient
 import com.smsatbox.app.data.Device
 import com.smsatbox.app.data.SimSlot
 import com.smsatbox.app.databinding.FragmentDevicesBinding
 import kotlinx.coroutines.launch
+import com.google.android.material.R as mdc
 
 /**
  * 设备页：在线状态、固件版本、各 4G 模组的完整状态，支持编辑备注与隐藏卡槽。
+ *
+ * M3 要点：
+ *  · 大标题 TopAppBar
+ *  · 设备卡片 MaterialCardView（16dp 圆角）
+ *  · 信息格用色调容器小卡
+ *  · 卡槽编辑改用 MaterialAlertDialogBuilder + TextInputLayout + MaterialSwitch
+ *    （替代原来手搓的 AlertDialog + 裸 EditText）
  */
 class DevicesFragment : Fragment() {
 
@@ -37,15 +45,24 @@ class DevicesFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        binding.swipeRefresh.setColorSchemeColors(
+            MaterialColors.getColor(binding.root, mdc.R.attr.colorPrimary)
+        )
+        binding.swipeRefresh.setProgressBackgroundColorSchemeColor(
+            MaterialColors.getColor(binding.root, mdc.R.attr.colorSurfaceContainerHigh)
+        )
         binding.swipeRefresh.setOnRefreshListener { loadDevices() }
-        binding.swipeRefresh.setColorSchemeColors(requireContext().getColor(R.color.brand))
         loadDevices()
     }
 
     override fun onResume() {
         super.onResume()
         loadDevices()
+        (activity as? MainActivity)?.setFabVisible(true)
     }
+
+    /** 供 Activity 的 FAB 调用 */
+    fun refresh() = loadDevices()
 
     private fun loadDevices() {
         lifecycleScope.launch {
@@ -53,9 +70,7 @@ class DevicesFragment : Fragment() {
                 val devices = api.devices()
                 render(devices)
             } catch (e: Exception) {
-                if (isAdded) {
-                    Toast.makeText(requireContext(), e.message ?: "加载失败", Toast.LENGTH_SHORT).show()
-                }
+                if (isAdded) showSnack(e.message ?: getString(R.string.load_failed))
             } finally {
                 if (_binding != null) binding.swipeRefresh.isRefreshing = false
             }
@@ -74,10 +89,26 @@ class DevicesFragment : Fragment() {
                 .inflate(inflater, binding.deviceContainer, false)
 
             card.deviceName.text = dev.name
-            card.onlineText.text = if (dev.online) "在线" else "离线"
+            card.onlineText.text = if (dev.online) {
+                ctx.getString(R.string.device_online)
+            } else {
+                ctx.getString(R.string.device_offline)
+            }
+            // 在线/离线：状态点 + Chip 配色一起切换
             card.onlineDot.setBackgroundResource(
-                if (dev.online) R.drawable.bg_dot_online else R.drawable.bg_dot_offline
+                if (dev.online) R.drawable.bg_status_dot_online
+                else R.drawable.bg_status_dot_offline
             )
+            if (dev.online) {
+                card.onlineText.setBackgroundResource(R.drawable.bg_tag_success)
+                card.onlineText.setTextColor(
+                    MaterialColors.getColor(card.root, R.attr.colorOnSuccessContainer, 0))
+            } else {
+                card.onlineText.setBackgroundResource(R.drawable.bg_tag_warning)
+                card.onlineText.setTextColor(
+                    MaterialColors.getColor(card.root, R.attr.colorOnWarningContainer, 0))
+            }
+
             card.firmwareText.text = "v${dev.firmwareVersion.ifEmpty { "-" }}"
             card.netModeText.text = when (dev.netMode) {
                 "wifi" -> "WiFi"
@@ -85,8 +116,7 @@ class DevicesFragment : Fragment() {
                 else -> "离线"
             }
             card.ipText.text = dev.localIp.ifEmpty { "-" }
-            card.rssiText.text =
-                if (dev.wifiRssi < 0) "${dev.wifiRssi} dBm" else "-"
+            card.rssiText.text = if (dev.wifiRssi < 0) "${dev.wifiRssi} dBm" else "-"
 
             // 卡槽列表
             card.slotContainer.removeAllViews()
@@ -140,73 +170,106 @@ class DevicesFragment : Fragment() {
         view.setOnClickListener { showSlotEditor(slot) }
     }
 
-    /** 卡槽编辑弹窗：改备注、拨号号码、显示/隐藏。 */
+    /**
+     * 卡槽编辑弹窗（Material 3）。
+     *
+     * 原来用手搓 LinearLayout + 裸 EditText，这里换成：
+     *   · MaterialAlertDialogBuilder（28dp 圆角，M3 按钮样式）
+     *   · TextInputLayout（outlined + 浮动标签）
+     *   · MaterialSwitch
+     */
     private fun showSlotEditor(slot: SimSlot) {
         val ctx = requireContext()
+        val pad = resources.getDimensionPixelSize(R.dimen.space_6)
+        val gap = resources.getDimensionPixelSize(R.dimen.space_4)
+
         val container = android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 32, 48, 8)
+            setPadding(pad, gap, pad, 0)
         }
 
-        fun label(text: String) {
-            container.addView(android.widget.TextView(ctx).apply {
-                this.text = text
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(ctx, R.color.text_2))
-                setPadding(0, 20, 0, 6)
-            })
+        // 备注
+        val remarkLayout = com.google.android.material.textfield.TextInputLayout(
+            ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle
+        ).apply {
+            hint = getString(R.string.slot_remark)
+            boxBackgroundMode =
+                com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
+            setBoxCornerRadii(
+                resources.getDimension(R.dimen.corner_small),
+                resources.getDimension(R.dimen.corner_small),
+                resources.getDimension(R.dimen.corner_small),
+                resources.getDimension(R.dimen.corner_small)
+            )
         }
-
-        label("备注名称")
         val remarkInput = android.widget.EditText(ctx).apply {
             setText(slot.remark)
-            hint = "例如 主力卡 / 工作号"
-            setTextColor(ContextCompat.getColor(ctx, R.color.text_0))
-            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_2))
+            setHint(R.string.slot_remark_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            isSingleLine = true
         }
-        container.addView(remarkInput)
+        remarkLayout.addView(remarkInput)
+        container.addView(remarkLayout)
 
-        label("手机号码")
+        // 号码
+        val numberLayout = com.google.android.material.textfield.TextInputLayout(
+            ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle
+        ).apply {
+            hint = getString(R.string.slot_number)
+            boxBackgroundMode =
+                com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
+            setBoxCornerRadii(
+                resources.getDimension(R.dimen.corner_small),
+                resources.getDimension(R.dimen.corner_small),
+                resources.getDimension(R.dimen.corner_small),
+                resources.getDimension(R.dimen.corner_small)
+            )
+            // 与上方「备注」输入框留出间距，避免两个 outlined 框贴在一起
+            val gapPx = resources.getDimensionPixelSize(R.dimen.space_4)
+            setPadding(0, gapPx, 0, 0)
+        }
         val numberInput = android.widget.EditText(ctx).apply {
             setText(slot.phoneNumber)
-            hint = "用于识别卡槽"
-            setTextColor(ContextCompat.getColor(ctx, R.color.text_0))
-            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_2))
+            setHint(R.string.slot_number_hint)
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            isSingleLine = true
         }
-        container.addView(numberInput)
+        numberLayout.addView(numberInput)
+        container.addView(numberLayout)
 
-        val visibleSwitch = android.widget.Switch(ctx).apply {
-            text = "在消息列表中显示"
+        // 是否在消息列表显示
+        val visibleSwitch = com.google.android.material.materialswitch.MaterialSwitch(ctx).apply {
+            text = getString(R.string.slot_visible)
             isChecked = slot.visible
-            setTextColor(ContextCompat.getColor(ctx, R.color.text_1))
-            setPadding(0, 28, 0, 0)
+            setPadding(0, gap, 0, 0)
         }
         container.addView(visibleSwitch)
 
-        // 模组状态只读展示
+        // 模组状态（只读）
         val info = android.widget.TextView(ctx).apply {
             text = buildString {
-                append("模组：").append(if (m0(slot).present) "已检测" else "未检测")
-                append("\nSIM：").append(if (m0(slot).simReady) "就绪" else "未就绪")
-                append("\n网络：").append(m0(slot).regText.ifEmpty { "未知" })
-                if (m0(slot).lac.isNotEmpty()) {
-                    append("\nLAC/小区：").append(m0(slot).lac).append(" / ").append(m0(slot).cellId)
+                val m = slot.module
+                append("模组：").append(if (m.present) "已检测" else "未检测")
+                append("\nSIM：").append(if (m.simReady) "就绪" else "未就绪")
+                append("\n网络：").append(m.regText.ifEmpty { "未知" })
+                if (m.lac.isNotEmpty()) {
+                    append("\nLAC/小区：").append(m.lac).append(" / ").append(m.cellId)
                 }
-                if (m0(slot).imsi.isNotEmpty()) append("\nIMSI：").append(m0(slot).imsi)
-                if (m0(slot).iccid.isNotEmpty()) append("\nICCID：").append(m0(slot).iccid)
-                if (m0(slot).imei.isNotEmpty()) append("\nIMEI：").append(m0(slot).imei)
+                if (m.imsi.isNotEmpty()) append("\nIMSI：").append(m.imsi)
+                if (m.iccid.isNotEmpty()) append("\nICCID：").append(m.iccid)
+                if (m.imei.isNotEmpty()) append("\nIMEI：").append(m.imei)
             }
             textSize = 11f
-            setTextColor(ContextCompat.getColor(ctx, R.color.text_2))
-            setPadding(0, 28, 0, 0)
+            setTextColor(MaterialColors.getColor(this, mdc.R.attr.colorOnSurfaceVariant))
+            setPadding(0, gap, 0, 0)
             setLineSpacing(0f, 1.5f)
         }
         container.addView(info)
 
-        AlertDialog.Builder(ctx)
-            .setTitle("编辑 ${slot.displayName}")
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(getString(R.string.slot_edit_title, slot.displayName))
             .setView(android.widget.ScrollView(ctx).apply { addView(container) })
-            .setPositiveButton("保存") { _, _ ->
+            .setPositiveButton(R.string.save) { _, _ ->
                 saveSlot(
                     slot,
                     remarkInput.text.toString().trim(),
@@ -214,11 +277,9 @@ class DevicesFragment : Fragment() {
                     visibleSwitch.isChecked
                 )
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
-
-    private fun m0(slot: SimSlot) = slot.module
 
     private fun saveSlot(slot: SimSlot, remark: String, number: String, visible: Boolean) {
         lifecycleScope.launch {
@@ -229,12 +290,17 @@ class DevicesFragment : Fragment() {
                     phoneNumber = number,
                     visible = visible,
                 )
-                Toast.makeText(requireContext(), "已保存", Toast.LENGTH_SHORT).show()
+                if (isAdded) showSnack(getString(R.string.saved))
                 loadDevices()
             } catch (e: Exception) {
-                Toast.makeText(requireContext(), e.message ?: "保存失败", Toast.LENGTH_SHORT).show()
+                if (isAdded) showSnack(e.message ?: getString(R.string.action_failed))
             }
         }
+    }
+
+    private fun showSnack(message: String) {
+        if (!isAdded || _binding == null) return
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
     }
 
     override fun onDestroyView() {

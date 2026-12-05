@@ -15,6 +15,7 @@
   m3_<角色>            M3 系统色角色，供 themes.xml 映射到 colorXxx 属性
   m3_<颜色>_<色调>     同色系的容器/反色变体
   colorSuccess…        业务状态色（M3 未定义，见 values/attrs.xml）
+  notify_accent        通知栏强调色（通知由系统渲染，取不到主题属性）
 -->
 
 <resources>
@@ -79,35 +80,5 @@
 
     <!-- 通知栏强调色（通知不进 Activity，无法用主题属性解析） -->
     <color name="notify_accent">#00687A</color>
-
-    <!-- ================================================================
-         以下为「旧布局兼容桥接」。
-         阶段 1~7 里旧布局仍在被引用，先映射到新语义角色；
-         全部界面迁移完成后在最后一个提交里统一删除。
-         ================================================================ -->
-    <color name="bg_0">@color/m3_surface</color>
-    <color name="bg_1">@color/m3_surface_container</color>
-    <color name="surface">@color/m3_surface_container_low</color>
-    <color name="surface_2">@color/m3_surface_container_high</color>
-    <color name="line">@color/m3_outline_variant</color>
-    <color name="line_soft">@color/m3_outline_variant</color>
-    <color name="text_0">@color/m3_on_surface</color>
-    <color name="text_1">@color/m3_on_surface_variant</color>
-    <color name="text_2">@color/m3_outline</color>
-    <color name="brand">@color/m3_primary</color>
-    <color name="brand_2">@color/m3_tertiary</color>
-    <color name="ok">@color/color_success</color>
-    <color name="warn">@color/color_warning</color>
-    <color name="danger">@color/m3_error</color>
-    <color name="code_bg">@color/m3_primary_container</color>
-    <color name="code_line">@color/m3_primary</color>
-    <color name="code_text">@color/m3_on_primary_container</color>
-    <color name="nav_unselected">@color/m3_on_surface_variant</color>
-    <color name="nav_selected">@color/m3_primary</color>
-    <color name="nav_glass">@color/m3_surface_container</color>
-    <color name="nav_glass_stroke">@color/m3_outline_variant</color>
-    <color name="nav_indicator">@color/m3_secondary_container</color>
-    <color name="nav_glass_top">@color/m3_surface_container</color>
-    <color name="nav_glass_bottom">@color/m3_surface_container_high</color>
 
 </resources>

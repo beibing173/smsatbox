@@ -373,8 +373,13 @@ public static class MmsComposer
     /// <summary>
     /// 在 PDU 里定位 multipart 体的起点。
     ///
-    /// 做法：重新走一遍头部字段，找到 Content-Type 字段之后的位置。
+    /// 做法：重新走一遍头部字段，找到 Content-Type 之后的位置。
     /// 不靠「搜索某个字节模式」—— 二进制里巧合太多，会定位错。
+    ///
+    /// ★ 关键点：现在 TryReadContentType 会自己把 start/type 参数读掉，
+    ///   所以这里不需要再手动扫一遍参数。早期版本重复扫参数，
+    ///   结果把 multipart 体的第一个字节当成参数吃掉了，
+    ///   自检因此一直报「无法定位」。
     /// </summary>
     internal static int FindMultipartBodyOffset(byte[] pdu)
     {
@@ -393,30 +398,6 @@ public static class MmsComposer
             {
                 // Content-Type 是头部的最后一个字段，它之后就是 body
                 if (!reader.TryReadContentType(out _, out _, out _)) return -1;
-
-                // 参数（start/type）也要吃掉
-                while (!reader.Eof)
-                {
-                    var next = reader.Peek();
-
-                    if (next == MmsTokens.ParamStart)
-                    {
-                        reader.ReadByte();
-                        reader.ReadTextString();
-                        continue;
-                    }
-
-                    if (next == MmsTokens.ParamType)
-                    {
-                        reader.ReadByte();
-                        if (reader.Peek() > 127) reader.ReadByte();
-                        else reader.ReadTextString();
-                        continue;
-                    }
-
-                    break;
-                }
-
                 return reader.Position;
             }
 
@@ -434,39 +415,10 @@ public static class MmsComposer
         {
             switch (field)
             {
+                // 单字节取值（枚举 / 布尔 / 令牌）
                 case MmsTokens.FieldMessageType:
                 case MmsTokens.FieldResponseStatus:
-                    reader.ReadByte();
-                    return true;
-
-                case MmsTokens.FieldTransactionId:
-                case MmsTokens.FieldMessageId:
-                case MmsTokens.FieldContentLocation:
-                    reader.ReadTextString();
-                    return true;
-
-                case MmsTokens.FieldSubject:
-                case MmsTokens.FieldTo:
-                case MmsTokens.FieldCc:
-                case MmsTokens.FieldBcc:
-                case MmsTokens.FieldResponseText:
-                    reader.ReadEncodedStringValue();
-                    return true;
-
-                case MmsTokens.FieldDate:
-                case MmsTokens.FieldMessageSize:
-                    reader.ReadLongInteger();
-                    return true;
-
-                case MmsTokens.FieldFrom:
-                {
-                    var start = reader.Position;
-                    var len = reader.ReadValueLength();
-                    var skip = Math.Max(0, start + len - reader.Position);
-                    reader.TrySkip(skip);
-                    return true;
-                }
-
+                case MmsTokens.FieldMmsVersion:        // 0x8D：一个字节的版本号
                 case MmsTokens.FieldDeliveryReport:
                 case MmsTokens.FieldReadReply:
                 case MmsTokens.FieldReportAllowed:
@@ -477,6 +429,46 @@ public static class MmsComposer
                     reader.ReadByte();
                     return true;
 
+                // 文本串
+                case MmsTokens.FieldTransactionId:
+                case MmsTokens.FieldMessageId:
+                case MmsTokens.FieldContentLocation:
+                    reader.ReadTextString();
+                    return true;
+
+                // 带字符集的字符串
+                case MmsTokens.FieldSubject:
+                case MmsTokens.FieldTo:
+                case MmsTokens.FieldCc:
+                case MmsTokens.FieldBcc:
+                case MmsTokens.FieldResponseText:
+                    reader.ReadEncodedStringValue();
+                    return true;
+
+                // 整数
+                case MmsTokens.FieldDate:
+                case MmsTokens.FieldMessageSize:
+                    reader.ReadLongInteger();
+                    return true;
+
+                // Expiry / Delivery-Time：两种写法（平铺 / 包长度）都要能跳过
+                case MmsTokens.FieldExpiry:
+                case MmsTokens.FieldDeliveryTime:
+                    SkipTimeValue(reader);
+                    return true;
+
+                // From-value：value-length { token + 可选字符串 }
+                case MmsTokens.FieldFrom:
+                {
+                    var len = reader.ReadValueLength();
+
+                    // ★ 长度是「值本身」的字节数，不含长度字节。
+                    //   早期版本用 start + len 算边界，整整少跳了 1 字节，
+                    //   结果后续字段全部错位 → 定位不到 multipart 体。
+                    var skip = Math.Max(0, len);
+                    return reader.TrySkip(Math.Min(skip, reader.Remaining));
+                }
+
                 default:
                     // 未知字段：无法安全跳过，返回 false 让上层放弃定位
                     return false;
@@ -486,6 +478,39 @@ public static class MmsComposer
         {
             return false;
         }
+    }
+
+    /// <summary>跳过 Expiry / Delivery-Time 的值（兼容平铺与包长度两种写法）。</summary>
+    private static void SkipTimeValue(MmsPduReader reader)
+    {
+        if (reader.Eof) return;
+
+        var first = reader.Peek();
+
+        // 包长度写法：先吃掉长度字节，再按值处理
+        if (first < 31)
+        {
+            reader.ReadByte();
+            if (reader.Eof) return;
+            first = reader.Peek();
+        }
+
+        if (first == MmsTokens.ValueRelative)
+        {
+            reader.ReadByte();
+            reader.ReadUint();
+            return;
+        }
+
+        if (first == MmsTokens.ValueAbsolute)
+        {
+            reader.ReadByte();
+            reader.ReadLongInteger();
+            return;
+        }
+
+        // 认不出：按单字节跳过，至少让调用方还能继续
+        reader.ReadByte();
     }
 
     // ================================================================== part 构造

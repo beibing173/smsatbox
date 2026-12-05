@@ -3,13 +3,15 @@
     <string name="app_name">SMSATBOX</string>
     <string name="app_subtitle">短信 / 未接来电 多卡提醒盒子</string>
 
-    <!-- 底部导航 -->
+    <!-- ================= 底部导航 ================= -->
     <string name="nav_messages">消息</string>
     <string name="nav_devices">设备</string>
     <string name="nav_settings">设置</string>
+    <string name="nav_esim">eSIM</string>
 
-    <!-- 登录 -->
+    <!-- ================= 登录 ================= -->
     <string name="login_title">登录中转平台</string>
+    <string name="login_brand_headline">欢迎回来</string>
     <string name="login_server_hint">公网中转平台地址，例如 https://sms.example.com</string>
     <string name="login_username">账号</string>
     <string name="login_username_hint">请输入账号</string>
@@ -18,32 +20,93 @@
     <string name="login_token_hint">访问 Token</string>
     <string name="login_button">登 录</string>
     <string name="login_verifying">登录中…</string>
+    <string name="login_token_tip">Token 可在管理端「设置 → 客户端令牌」生成</string>
+    <string name="login_show_password">显示密码</string>
+    <string name="login_hide_password">隐藏密码</string>
+    <string name="login_server_required">请填写中转平台地址</string>
+    <string name="login_username_required">请填写账号</string>
+    <string name="login_password_required">请填写密码</string>
+    <string name="login_no_token">服务端未返回访问令牌</string>
+    <string name="login_bad_credentials">账号或密码错误</string>
+    <string name="login_disabled">该账号已被禁用</string>
+    <string name="login_connect_failed">连接失败，请检查地址</string>
 
-    <!-- 消息 -->
+    <!-- ================= 消息 ================= -->
     <string name="messages_title">消息总览</string>
     <string name="empty_messages">还没有消息\n设备联机并上报后会出现在这里</string>
     <string name="copy_code">复制验证码</string>
+    <string name="copy_content">复制内容</string>
+    <string name="mark_read">标为已读</string>
     <string name="copied">已复制</string>
     <string name="refresh">刷新</string>
+    <string name="unread">未读</string>
 
-    <!-- 设备 -->
+    <!-- 消息类型标签 -->
+    <string name="kind_sms">短信</string>
+    <string name="kind_call">来电</string>
+    <string name="kind_missed_call">未接来电</string>
+
+    <!-- 统计 -->
+    <string name="stat_total">总数</string>
+    <string name="stat_unread">未读</string>
+    <string name="stat_today">今日</string>
+    <string name="stat_codes">验证码</string>
+
+    <!-- 筛选 Chip -->
+    <string name="filter_all">全部</string>
+    <string name="filter_unread">未读</string>
+    <string name="filter_code">验证码</string>
+    <string name="filter_call">来电</string>
+
+    <!-- ================= 设备 ================= -->
     <string name="devices_title">设备状态</string>
-    <string name="empty_devices">暂无设备</string>
+    <string name="empty_devices">暂无设备\n先让模组连上中转平台再下拉刷新</string>
+    <string name="device_online">在线</string>
+    <string name="device_offline">离线</string>
+    <string name="device_firmware">固件</string>
+    <string name="device_net">网络</string>
+    <string name="device_ip">局域网 IP</string>
+    <string name="device_rssi">WiFi 信号</string>
+    <string name="device_slots">卡槽</string>
+    <string name="slot_remark">备注名称</string>
+    <string name="slot_remark_hint">例如 主力卡 / 工作号</string>
+    <string name="slot_number">手机号码</string>
+    <string name="slot_number_hint">用于识别卡槽</string>
+    <string name="slot_visible">在消息列表中显示</string>
+    <string name="slot_edit_title">编辑 %1$s</string>
+    <string name="slot_module_info">模组信息</string>
+    <string name="cancel">取消</string>
 
-    <!-- 设置 -->
+    <!-- ================= eSIM ================= -->
+    <string name="esim_title">eSIM 管理</string>
+    <string name="esim_desc">可编程 eUICC 卡的切卡、写卡与删除</string>
+    <string name="esim_need_server">请先在设置里填写服务器地址</string>
+
+    <!-- ================= 设置 ================= -->
     <string name="settings_title">设置</string>
     <string name="settings_server">中转平台地址</string>
     <string name="settings_token">访问 Token</string>
+    <string name="settings_account">当前账号</string>
+    <string name="settings_connection">连接信息</string>
     <string name="settings_theme">外观主题</string>
+    <string name="settings_theme_desc">深浅色可随时切换，选择会被记住</string>
     <string name="settings_theme_dark">深色</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_system">跟随系统</string>
-    <string name="settings_check_update">检查更新</string>
-    <string name="settings_logout">退出登录</string>
+    <string name="settings_theme_section">主题</string>
     <string name="settings_notifications">消息通知</string>
-    <string name="save">保存</string>
+    <string name="settings_notifications_desc">新短信与未接来电的实时提醒</string>
+    <string name="settings_check_update">检查更新</string>
+    <string name="settings_update_title">版本更新</string>
+    <string name="settings_update_desc">直连 GitHub Release 检查，不经过 Server 中转</string>
+    <string name="settings_logout">退出登录</string>
+    <string name="settings_logout_title">退出登录</string>
+    <string name="settings_logout_message">退出后需要重新登录才能查看消息。</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_not_configured">未配置</string>
+    <string name="settings_dash">—</string>
 
-    <!-- 升级 -->
+    <!-- ================= 升级 ================= -->
     <string name="update_checking">正在检查更新…</string>
     <string name="update_latest">已是最新版本</string>
     <string name="update_available">发现新版本</string>
@@ -51,9 +114,21 @@
     <string name="update_later">稍后</string>
     <string name="update_downloading">下载中…</string>
     <string name="update_failed">更新失败</string>
+    <string name="update_no_release">无法获取版本信息（仓库可能还没有 Release）</string>
+    <string name="update_no_apk">该版本未提供 APK 附件，请前往 Release 页面下载。</string>
+    <string name="update_default_notes">包含若干改进与修复。</string>
+    <string name="update_need_permission_title">需要安装权限</string>
+    <string name="update_need_permission_message">安装新版本需要允许本应用安装未知来源应用。</string>
+    <string name="update_grant">去授权</string>
+    <string name="got_it">知道了</string>
 
-    <!-- 通知渠道 -->
+    <!-- ================= 通用 ================= -->
+    <string name="save">保存</string>
+    <string name="saved">已保存</string>
+    <string name="load_failed">加载失败</string>
+    <string name="action_failed">操作失败</string>
+
+    <!-- ================= 通知渠道 ================= -->
     <string name="channel_messages">消息提醒</string>
     <string name="channel_messages_desc">短信与未接来电的实时提醒</string>
-    <string name="nav_esim">eSIM</string>
 </resources>

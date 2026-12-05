@@ -533,23 +533,42 @@ public static class WapPushParser
     /// <summary>
     /// 读 X-Mms-Expiry。
     ///
-    /// 两种形态：
-    ///   · 相对：value-length { 0x81 + Uint(秒) }
-    ///   · 绝对：value-length { 0x80 + Long-integer(Unix 秒) }
+    /// 规范允许两种「平铺」和「包一层长度」两种写法，都要认：
+    ///   ① 平铺：  0x81 + Uint(秒)            或  0x80 + Long-integer(Unix 秒)
+    ///   ② 包长度：Value-length { 0x81 + Uint } 或 Value-length { 0x80 + Long-int }
+    ///
+    /// ★ 这正是 round-trip 测试抓出来的坑：
+    ///   写端按平铺写、读端按包长度读，时间就会整体错一个字节。
+    ///   两种写法都是合法规范内容，所以解析器必须都支持。
     /// </summary>
     private static DateTimeOffset? ReadExpiry(MmsPduReader reader, List<string> warnings)
     {
-        var token = reader.ReadByte();
+        if (reader.Eof) return null;
 
-        if (token == MmsTokens.ValueRelative)
+        var first = reader.Peek();
+
+        // ② 包长度形式：首字节 < 31 且不是时间标识
+        if (first < 31)
         {
+            reader.ReadByte();
+
+            if (reader.Eof) return null;
+            first = reader.Peek();
+        }
+
+        // ① 平铺形式：首字节就是时间标识
+        if (first == MmsTokens.ValueRelative)
+        {
+            reader.ReadByte();
             var seconds = reader.ReadUint();
             return DateTimeOffset.Now.AddSeconds(seconds);
         }
 
-        if (token == MmsTokens.ValueAbsolute)
+        if (first == MmsTokens.ValueAbsolute)
         {
+            reader.ReadByte();
             var unix = reader.ReadLongInteger();
+
             if (unix <= 0) return null;
 
             try { return DateTimeOffset.FromUnixTimeSeconds(unix).ToLocalTime(); }
@@ -560,10 +579,9 @@ public static class WapPushParser
             }
         }
 
-        // 没有 token 前缀（部分实现直接写秒数），当相对时间处理
-        reader.TrySkip(0);
-        warnings.Add($"Expiry 缺少时间标识（0x{token:X2}），按相对秒数处理");
-        return DateTimeOffset.Now.AddSeconds(token & 0x7F);
+        // 既不是标识也不是长度 → 没东西可读，免得把后面的字段吃掉
+        warnings.Add($"Expiry 首字节 0x{first:X2} 无法识别，已跳过");
+        return null;
     }
 
     /// <summary>

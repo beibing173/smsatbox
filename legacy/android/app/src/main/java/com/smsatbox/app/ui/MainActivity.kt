@@ -2,21 +2,26 @@ package com.smsatbox.app.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsetsController
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
-import com.smsatbox.app.BuildConfig
 import com.smsatbox.app.Prefs
 import com.smsatbox.app.R
 import com.smsatbox.app.databinding.ActivityMainBinding
 import com.smsatbox.app.notify.Notifier
+import com.google.android.material.color.DynamicColors
 
 /**
- * 主界面：底部导航（消息 / 设备 / 设置），底部标注版本号。
+ * 主界面：Material 3 底部导航（消息 / 设备 / 设置）。
+ *
+ * ── M3 要点 ────────────────────────────────────────────────────────────
+ *  · 底部导航用 NavigationBarView（BottomNavigationView）的 M3 样式，
+ *    选中项是 secondaryContainer 药丸指示器
+ *  · 全局 FAB 由 Fragment 决定是否显示（消息页 = 刷新，其它页隐藏）
+ *  · 动态配色在 SmsatApp 里统一开启，这里不再重复处理
  */
 class MainActivity : AppCompatActivity() {
 
@@ -33,7 +38,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 未登录直接回登录页（正常流程下 LoginActivity 才应是入口）
+        // 未登录直接回登录页（正常流程下 LoginActivity 才是入口）
         if (!Prefs.isLoggedIn) {
             goLogin()
             return
@@ -43,6 +48,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         setupNav()
+        setupFab()
         applySystemBarStyle()
 
         // 注意：切换深浅主题会让 AppCompat 重建 Activity。
@@ -93,6 +99,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * 全局 FAB。
+     *
+     * 只有消息页需要「刷新」，其余页面隐藏 —— 隐藏用 scale + fade 动画，
+     * 避免直接 GONE 造成布局跳变（M3 动效要求）。
+     */
+    private fun setupFab() {
+        binding.fab.setOnClickListener {
+            when (currentTab) {
+                TAB_MESSAGES -> (currentFragment as? MessagesFragment)?.refresh()
+                TAB_DEVICES -> (currentFragment as? DevicesFragment)?.refresh()
+                else -> Unit
+            }
+        }
+    }
+
+    /** 显示 / 隐藏 FAB，供 Fragment 在切换时调用 */
+    fun setFabVisible(visible: Boolean) {
+        if (!::binding.isInitialized) return
+        if (visible) {
+            binding.fab.show()
+        } else {
+            binding.fab.hide()
+        }
+    }
+
+    /** 当前展示的 Fragment，用于 FAB 分发刷新动作 */
+    private val currentFragment: Fragment?
+        get() = supportFragmentManager.findFragmentById(R.id.container)
+
+    /**
      * Tab 序号 -> 底部导航菜单项 id。
      * eSIM 已不在底部导航里，返回 0 表示「不选中任何项」。
      */
@@ -119,6 +155,9 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.container, fragment)
             .commitAllowingStateLoss()
+
+        // FAB：只有消息页和设备页可以刷新
+        setFabVisible(tab == TAB_MESSAGES || tab == TAB_DEVICES)
     }
 
     /** 设置页里点「eSIM 管理」时调用 */
@@ -128,10 +167,26 @@ class MainActivity : AppCompatActivity() {
             // eSIM 不在底部导航里，清掉选中态避免误导
             binding.navView.menu.findItem(R.id.nav_settings)?.isChecked = false
         } catch (e: Exception) {
-            android.widget.Toast.makeText(
-                this, "打开 eSIM 页面失败：" + e.message,
-                android.widget.Toast.LENGTH_LONG
-            ).show()
+            com.google.android.material.snackbar.Snackbar
+                .make(binding.root, "打开 eSIM 页面失败：" + e.message,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                .show()
+        }
+    }
+
+    /** eSIM 页点返回时调用：回到设置页并恢复底部导航选中态 */
+    fun openSettings() {
+        switchTab(TAB_SETTINGS)
+        binding.navView.selectedItemId = R.id.nav_settings
+    }
+
+    /** 系统返回键：在 eSIM 页时先回设置页，而不是直接退出 App */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (currentTab == TAB_ESIM) {
+            openSettings()
+        } else {
+            super.onBackPressed()
         }
     }
 

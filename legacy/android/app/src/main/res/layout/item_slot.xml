@@ -1,74 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:background="@drawable/bg_tag"
-    android:paddingStart="9dp"
-    android:paddingEnd="9dp"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp"
-    android:layout_marginTop="6dp">
+<!--
+  卡槽行（Material 3 list item，双行 72dp）
 
+  ┌──┬───────────────────────┬──────────────┐
+  │① │ 号码 / 备注            │ 信号 dBm      │
+  │  │ 运营商                │ 套餐信息      │
+  └──┴───────────────────────┴──────────────┘
+
+  ① 是 32dp 的圆形序号角标（primaryContainer）。
+  整行可点击 → 打开卡槽编辑对话框。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/slotRow"
+    style="@style/Widget.SMSATBox.ListRow.TwoLine"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/list_item_height_two_line"
+    android:layout_marginTop="@dimen/space_1"
+    android:background="@drawable/bg_slot_row"
+    android:minHeight="@dimen/list_item_height_two_line"
+    android:paddingStart="@dimen/space_3"
+    android:paddingEnd="@dimen/space_3">
+
+    <!-- ① 序号角标 -->
     <TextView
         android:id="@+id/slotIndex"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:text="1"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:textColor="@color/brand"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="@drawable/bg_slot_index"
         android:gravity="center"
-        android:background="@drawable/bg_tag" />
+        android:textAppearance="?attr/textAppearanceLabelLarge"
+        android:textColor="?attr/colorOnPrimaryContainer"
+        tools:text="1" />
 
+    <!-- 中间：两行文字 -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_3"
         android:layout_weight="1"
-        android:orientation="vertical"
-        android:layout_marginStart="9dp">
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/slotNumber"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp"
-            android:textColor="@color/text_0"
-            android:text="号码 -" />
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.SMSATBox.ItemTitle"
+            tools:text="主力卡" />
 
         <TextView
             android:id="@+id/slotCarrier"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="10sp"
-            android:textColor="@color/text_2"
-            android:layout_marginTop="1dp"
-            android:text="运营商 -" />
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.SMSATBox.Caption"
+            tools:text="中国移动" />
     </LinearLayout>
 
+    <!-- 右侧：信号 + 套餐 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="end">
+        android:layout_marginStart="@dimen/space_2"
+        android:gravity="end"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/slotSignal"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="11sp"
-            android:textColor="@color/text_1"
-            android:text="信号 -" />
+            android:textAppearance="@style/TextAppearance.SMSATBox.Label"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            tools:text="-67 dBm · 3/4" />
 
         <TextView
             android:id="@+id/slotPlan"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="10sp"
-            android:textColor="@color/text_2"
-            android:layout_marginTop="1dp"
-            android:text="套餐" />
+            android:layout_marginTop="2dp"
+            android:textAppearance="@style/TextAppearance.SMSATBox.Caption"
+            tools:text="套餐至 2026-12-31" />
     </LinearLayout>
+
+    <!-- 右侧箭头（可点击暗示） -->
+    <ImageView
+        android:layout_width="@dimen/icon_medium"
+        android:layout_height="@dimen/icon_medium"
+        android:layout_marginStart="@dimen/space_1"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_chevron_right"
+        app:tint="?attr/colorOnSurfaceVariant" />
 
 </LinearLayout>

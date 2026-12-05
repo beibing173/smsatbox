@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 验证码块底色：primaryContainer，8dp 圆角 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/code_bg" />
-    <stroke android:width="1dp" android:color="@color/code_line" />
-    <corners android:radius="8dp" />
+    <solid android:color="?attr/colorCodeContainer" />
+    <corners android:radius="@dimen/code_chip_corner" />
 </shape>
