@@ -1,6 +1,13 @@
 // ============================================================================
 //  SMSATBOX · Android App 模块构建脚本
-//  版本号来源：version.properties（CI 会按 Tag 覆盖）
+//
+//  版本号来源优先级：
+//    1. version.properties（CI 会写）
+//    2. 从 buildconfig 或环境变量推断
+//    3. 默认值
+//
+//  ⚠ versionCode 必须递增，否则 Android 拒绝覆盖安装。
+//    这里从版本名自动计算，保证每次发版都在增长。
 // ============================================================================
 import java.util.Properties
 
@@ -14,8 +21,26 @@ val versionProps = Properties().apply {
     val f = rootProject.file("version.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val appVersionName: String = versionProps.getProperty("VERSION_NAME", "1.0.6")
-val appVersionCode: Int = versionProps.getProperty("VERSION_CODE", "10006").toInt()
+
+val appVersionName: String = versionProps.getProperty("VERSION_NAME")
+    ?: System.getenv("SMSATBOX_ANDROID_VERSION")
+    ?: "3.0.5"
+
+// versionCode 从版本名自动算：3.0.5 → 30005
+//   规则：major * 10000 + minor * 100 + patch
+//   这样 3.0.5 → 30005，3.1.0 → 30100，保证单调递增。
+//   如果 version.properties 里显式给了 VERSION_CODE，优先用它（允许手动跳号）。
+val appVersionCode: Int = versionProps.getProperty("VERSION_CODE")?.toIntOrNull()
+    ?: run {
+        val nums = appVersionName.split(".").mapNotNull { it.toIntOrNull() }
+        when (nums.size) {
+            3 -> nums[0] * 10000 + nums[1] * 100 + nums[2]
+            2 -> nums[0] * 10000 + nums[1] * 100
+            1 -> nums[0] * 10000
+            else -> 30005
+        }
+    }
+
 
 android {
     namespace = "com.smsatbox.app"
@@ -77,12 +102,23 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 有正式密钥就用它，否则退回 debug 签名（保证 CI 无密钥也能出包）
-            signingConfig = if (rootProject.file("keystore/smsatbox.jks").exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+
+            // 必须使用正式密钥。
+            //
+            // 以前这里是「没密钥就退回 debug 签名」，这很危险 ——
+            // debug 签名的证书和 release 不同，装出去用户升级时会报
+            // 「签名不一致，无法安装」，只能卸载重装。
+            //
+            // 现在没密钥直接构建失败，宁可不出包也不出签错的包。
+            val releaseKs = rootProject.file("keystore/smsatbox.jks")
+            if (!releaseKs.exists()) {
+                throw GradleException(
+                    "找不到签名密钥 keystore/smsatbox.jks。\n" +
+                    "正式包必须用固定密钥签名，否则用户无法覆盖升级。\n" +
+                    "本地调试请用 assembleDebug，不要构建 release。"
+                )
             }
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
