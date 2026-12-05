@@ -216,6 +216,11 @@ public sealed class ModemController : IDisposable
         Report("读取 eID");
         var eid = _at.Send("AT+MEID?", 1500).ValueOf("+MEID");
 
+        Report("读取 IMS 状态");
+        // IMS 是底层自动协商的，没有开关命令，只能查。
+        // 查不到也不影响短信收发，只是 UI 少显示一项。
+        var ims = ImsStateParser.Query(_at);
+
         Report("读取 SIM 状态");
         // 用解析器把 AT+CPIN? 的所有已知返回映射成明确状态，
         // 而不是简单 Contains("READY") —— 用户需要知道是没插卡还是卡被锁了。
@@ -239,6 +244,8 @@ public sealed class ModemController : IDisposable
             PhoneNumber = ParseCnum(_at.Send("AT+CNUM", 1500)),
             SimReady = simReady,
             SimState = simState,
+            ImsRegistered = ims.Registered,
+            ImsExtInfo = ims.ExtInfo,
             Registration = quick.Registration,
             Signal = quick.Signal,
             ServiceCenter = smsc,

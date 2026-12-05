@@ -1,4 +1,4 @@
-using SmsatBox.Core.Atv;
+﻿using SmsatBox.Core.Atv;
 
 namespace SmsatBox.Core.Modem;
 
@@ -148,6 +148,46 @@ public sealed record ModemSnapshot
     public SimState SimState { get; init; } = SimState.Unknown;
 
     public RegistrationStatus Registration { get; init; } = RegistrationStatus.Unknown;
+
+    /// <summary>
+    /// IMS 是否已注册。
+    ///
+    /// 实测 ML307A 返回 +CIREG: 1,1,15，其中 reg_info=1 表示已注册。
+    /// IMS 注册成功意味着 VoLTE 语音和 SMS over IMS 都可用。
+    ///
+    /// 模组是底层自动协商的，没有 AT 命令能开关，只能查询。
+    /// </summary>
+    public bool ImsRegistered { get; init; }
+
+    /// <summary>
+    /// IMS 扩展能力位掩码（+CIREG 的 ext_info）。
+    ///
+    /// 实测返回 15（0b1111）：
+    ///   bit0 = VoLTE 语音可用
+    ///   bit1 = SMS over IMS 可用
+    /// </summary>
+    public int ImsExtInfo { get; init; }
+
+    /// <summary>VoLTE 语音是否可用（IMS 已注册且 bit0 置位）。</summary>
+    public bool VolteAvailable => ImsRegistered && (ImsExtInfo & 0x1) != 0;
+
+    /// <summary>是否支持走 IMS 发短信（bit1 置位）。</summary>
+    public bool SmsOverImsAvailable => ImsRegistered && (ImsExtInfo & 0x2) != 0;
+
+    /// <summary>IMS 状态的可读描述。</summary>
+    public string ImsStateText
+    {
+        get
+        {
+            if (!ImsRegistered) return "未注册";
+
+            var parts = new List<string> { "已注册" };
+            if (VolteAvailable) parts.Add("VoLTE");
+            if (SmsOverImsAvailable) parts.Add("SMS over IMS");
+
+            return string.Join(" · ", parts);
+        }
+    }
     public SignalQuality Signal { get; init; } = SignalQuality.Unknown;
     public string? ServiceCenter { get; init; }
     public ModemState State { get; init; }

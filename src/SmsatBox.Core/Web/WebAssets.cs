@@ -1,4 +1,4 @@
-namespace SmsatBox.Core.Web;
+﻿namespace SmsatBox.Core.Web;
 
 /// <summary>
 /// 内置的网页资源（单文件，移动端优先）。
@@ -304,6 +304,9 @@ input:focus{border-color:var(--accent)}
         } else if (!s.online) {
           parts.push('离线');
         }
+
+        // VoLTE 可用时标出来，用户能知道支持高清通话
+        if (s.volte) parts.push('VoLTE');
 
         return parts.join(' · ') || '未知设备';
       })();

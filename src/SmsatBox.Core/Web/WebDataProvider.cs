@@ -19,6 +19,12 @@ public sealed class WebDataProvider
     /// <summary>SIM 状态文字（正常 / 未插卡 / 需要 PIN …）。</summary>
     public string? SimStateText { get; init; }
 
+    /// <summary>IMS 状态文字（已注册 · VoLTE · SMS over IMS）。</summary>
+    public string? ImsStateText { get; init; }
+
+    /// <summary>VoLTE 是否可用。</summary>
+    public bool VolteAvailable { get; init; }
+
     /// <summary>信号强度的友好显示，-99 等异常值显示 —。</summary>
     public string SignalText => SignalDbm is 99 or -99 or 0 ? "—" : $"{SignalDbm} dBm";
     public bool VoiceAvailable { get; init; }

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using SmsatBox.Core.Call;
 using SmsatBox.Core.Contacts;
@@ -1164,6 +1164,8 @@ public sealed class SmsatBoxService : IDisposable
             SignalDbm = snap?.Signal.Dbm ?? 99,
             Online = _modem?.IsReady ?? false,
             SimStateText = snap?.SimStateText,
+            ImsStateText = snap?.ImsStateText,
+            VolteAvailable = snap?.VolteAvailable ?? false,
             VoiceAvailable = snap?.CanMakeVoiceCall ?? false,
 
             TotalMessages = stats.Total,

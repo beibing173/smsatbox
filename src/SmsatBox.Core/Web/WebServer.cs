@@ -262,6 +262,8 @@ public sealed class WebServer : IDisposable
                     signalText = data.SignalText,
                     online = data.Online,
                     simState = data.SimStateText,
+                    imsState = data.ImsStateText,
+                    volte = data.VolteAvailable,
                     voice = data.VoiceAvailable,
                     total = data.TotalMessages,
                     unread = data.UnreadMessages,
