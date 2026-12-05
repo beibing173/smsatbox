@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 #  SMSATBOX —— 全平台构建与发布
 #  ------------------------------------------------------------------------------
 #  产物矩阵（对应「全部平铺」的要求）：
@@ -577,141 +577,127 @@ jobs:
             echo "[$1]($BASE/$1)"
           }
 
-          cat > notes.md << EOF
-          ## SMSATBOX v$VER
+          # ---- 更新日志 ----
+          # 从 changelog/<版本>.md 读取。找不到就降级为一句提示，
+          # 不让发版失败 —— 版本号写错了也要能发出包来。
+          CHANGELOG="changelog/$VER.md"
+          if [ -f "$CHANGELOG" ]; then
+            echo "读取更新日志：$CHANGELOG"
+            cp "$CHANGELOG" notes_body.md
+          else
+            echo "::warning::未找到 $CHANGELOG，使用占位说明"
+            echo "本次更新内容请查看提交记录。" > notes_body.md
+          fi
 
-          直连 ML307A-DSLN 4G 模组的短信 / 未接来电管理工具。
+          # ---- 拼接 Release 说明 ----
+          # 结构：标题 → 更新日志（简短） → 下载表格 → 说明
+          {
+            echo "## SMSATBOX v$VER"
+            echo ""
+            echo "直连 ML307A-DSLN 4G 模组的短信 / 未接来电管理工具。"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 📝 本版更新"
+            echo ""
+            cat notes_body.md
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 📥 下载"
+            echo ""
+            echo "### 🖥️ Windows 服务端（含客户端界面）"
+            echo ""
+            echo "| 架构 | 安装包（推荐） | 绿色版 |"
+            echo "| --- | --- | --- |"
+            echo "| **64 位** 绝大多数电脑 | $(DL smsatbox-setup-$VER.exe) | $(DL smsatbox-windows-$VER.zip) |"
+            echo "| **32 位** 老电脑 | $(DL smsatbox-setup-$VER-x86.exe) | $(DL smsatbox-windows-$VER-x86.zip) |"
+            echo "| **ARM64** Surface Pro X 等 | $(DL smsatbox-setup-$VER-arm64.exe) | $(DL smsatbox-windows-$VER-arm64.zip) |"
+            echo ""
+            echo "### 🐧 Linux 服务端（含客户端界面）"
+            echo ""
+            echo "| 架构 | 文件 | 适用设备 |"
+            echo "| --- | --- | --- |"
+            echo "| **x86-64** | $(DL smsatbox-linux-$VER-amd64.tar.gz) | 普通服务器 |"
+            echo "| **ARM64** | $(DL smsatbox-linux-$VER-arm64.tar.gz) | 树莓派 4/5 |"
+            echo "| **ARM32** | $(DL smsatbox-linux-$VER-arm32.tar.gz) | 树莓派 2/3 |"
+            echo ""
+            echo "### 📡 上报端（无界面，只上报）"
+            echo ""
+            echo "| 平台 | 架构 | 安装包 | 绿色版 |"
+            echo "| --- | --- | --- | --- |"
+            echo "| **Windows** | 64 位 | $(DL smsatbox-reporter-setup-$VER.exe) | $(DL smsatbox-reporter-windows-$VER-x64.zip) |"
+            echo "| **Windows** | 32 位 | $(DL smsatbox-reporter-setup-$VER-x86.exe) | $(DL smsatbox-reporter-windows-$VER-x86.zip) |"
+            echo "| **Windows** | ARM64 | $(DL smsatbox-reporter-setup-$VER-arm64.exe) | $(DL smsatbox-reporter-windows-$VER-arm64.zip) |"
+            echo "| **Linux** | x86-64 | — | $(DL smsatbox-reporter-$VER-amd64.tar.gz) |"
+            echo "| **Linux** | ARM64 | — | $(DL smsatbox-reporter-$VER-arm64.tar.gz) |"
+            echo "| **Linux** | ARM32 | — | $(DL smsatbox-reporter-$VER-arm32.tar.gz) |"
+            echo ""
+            echo "### 📱 Android 客户端（纯客户端，需连服务端）"
+            echo ""
+            echo "| 文件 | 说明 |"
+            echo "| --- | --- |"
+            echo "| $(DL smsatbox-android-$VER.apk) | **单 APK 兼容所有设备，不用挑架构** |"
+            echo ""
+            echo "### ✅ 校验和"
+            echo ""
+            echo "$(DL SHA256SUMS.txt)"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 💡 说明"
+            echo ""
+            echo "**Windows / Linux 都是服务端，自带客户端界面，能直连模组。**"
+            echo ""
+            echo "**Android 是纯客户端，必须先有一个服务端在跑**，否则没有数据。"
+            echo ""
+            echo "<details>"
+            echo "<summary>架构支持说明（点开）</summary>"
+            echo ""
+            echo "| | 32 位 | 64 位 | ARM32 | ARM64 |"
+            echo "| --- | --- | --- | --- | --- |"
+            echo "| Windows | ✅ x86 | ✅ x64 | ❌ 不存在 | ✅ |"
+            echo "| Linux | ❌ .NET 不支持 | ✅ | ✅ | ✅ |"
+            echo "| Android | ✅ 单 APK | ✅ | — | — |"
+            echo ""
+            echo "- **Windows ARM32 不存在这种系统** —— 微软从 Windows RT 之后就没再出过"
+            echo "- **Linux x86-32 不支持** —— .NET 8 已移除"
+            echo "- **Android 单个 APK 自动兼容所有架构** —— 实测 APK 内没有 lib/ 目录，纯 Kotlin"
+            echo ""
+            echo "</details>"
+            echo ""
+            echo "<details>"
+            echo "<summary>快速开始（点开）</summary>"
+            echo ""
+            echo "**Windows**：下载安装包，双击安装。看到「已连接」就正常。"
+            echo "如果提示没有检测到设备，到安装目录的 \`drivers\\\` 里跑 \`DrvInstaller_x64.exe\`。"
+            echo ""
+            echo "**Linux**："
+            echo '```bash'
+            echo "tar -xzf smsatbox-linux-$VER-amd64.tar.gz"
+            echo "cd smsatbox-linux-$VER-amd64"
+            echo "sudo usermod -aG dialout \$USER   # 串口权限，重新登录生效"
+            echo "./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 你的口令"
+            echo '```'
+            echo "手机同 WiFi 打开 \`http://<本机IP>:8899\`。"
+            echo ""
+            echo "**Android**：装 APK，填服务端地址和访问口令。"
+            echo ""
+            echo "</details>"
+            echo ""
+            echo "<details>"
+            echo "<summary>Android 签名说明（点开）</summary>"
+            echo ""
+            echo "旧签名密钥因密码泄露已废弃。从 v3.0.1 起使用新密钥。"
+            echo ""
+            echo "**v3.0.1 及之后的版本可以正常覆盖升级**，更早的版本需要先卸载。"
+            echo ""
+            echo "当前证书 SHA256：\`7CE726FB309CF8DDE77E50F120BDE15C7E6ABFA366E08A8D43CEDCD37AEF0962\`"
+            echo ""
+            echo "</details>"
+          } > notes.md
 
-          ---
-
-          ### 先搞清楚：服务端和客户端
-
-          | | 服务端 | 客户端 |
-          | --- | --- | --- |
-          | 直连模组 | ✅ | ❌ |
-          | 能单独用 | ✅ | ❌ 必须连服务端 |
-          | 存数据 | ✅ | ❌ |
-
-          **Windows / Linux / Docker 都是服务端，且自带客户端功能（能看能操作）。**
-
-          **Android 是纯客户端，必须连一个服务端才有数据。**
-
-          ---
-
-          ## 📥 下载
-
-          ### 🖥️ Windows 服务端（含客户端功能）
-
-          点文件名直接下载。
-
-          | 架构 | 安装包（推荐） | 绿色版 |
-          | --- | --- | --- |
-          | **64 位**<br>绝大多数电脑 | $(DL smsatbox-setup-$VER.exe) | $(DL smsatbox-windows-$VER.zip) |
-          | **32 位**<br>老电脑 | $(DL smsatbox-setup-$VER-x86.exe) | $(DL smsatbox-windows-$VER-x86.zip) |
-          | **ARM64**<br>Surface Pro X 等 | $(DL smsatbox-setup-$VER-arm64.exe) | $(DL smsatbox-windows-$VER-arm64.zip) |
-
-          > 安装包：会自动创建快捷方式、可选开机自启、有卸载入口。
-          > 绿色版：解压双击 exe 即可，不需要安装。
-
-          ### 📡 上报端（只上报，无界面）
-
-          适合低配设备 7×24 长挂，把消息推给中心服务端。
-
-          | 平台 | 架构 | 安装包 | 绿色版 |
-          | --- | --- | --- | --- |
-          | **Windows** | 64 位 | $(DL smsatbox-reporter-setup-$VER.exe) | $(DL smsatbox-reporter-windows-$VER-x64.zip) |
-          | **Windows** | 32 位 | $(DL smsatbox-reporter-setup-$VER-x86.exe) | $(DL smsatbox-reporter-windows-$VER-x86.zip) |
-          | **Windows** | ARM64 | $(DL smsatbox-reporter-setup-$VER-arm64.exe) | $(DL smsatbox-reporter-windows-$VER-arm64.zip) |
-          | **Linux** | x86-64 | — | $(DL smsatbox-reporter-$VER-amd64.tar.gz) |
-          | **Linux** | ARM64 | — | $(DL smsatbox-reporter-$VER-arm64.tar.gz) |
-          | **Linux** | ARM32 | — | $(DL smsatbox-reporter-$VER-arm32.tar.gz) |
-
-          > Windows 上报端双击会弹配置窗口，填上报地址和令牌就行。
-          > 安装包可勾选开机自启，自启时静默运行不弹窗。
-
-          ### 🐧 Linux 服务端（含客户端功能）
-
-          | 架构 | 文件 | 说明 |
-          | --- | --- | --- |
-          | **x86-64** | $(DL smsatbox-linux-$VER-amd64.tar.gz) | 普通服务器 |
-          | **ARM64** | $(DL smsatbox-linux-$VER-arm64.tar.gz) | 树莓派 4/5 |
-          | **ARM32** | $(DL smsatbox-linux-$VER-arm32.tar.gz) | 树莓派 2/3 |
-
-          ### 📱 Android 客户端（纯客户端）
-
-          | 文件 | 说明 |
-          | --- | --- |
-          | $(DL smsatbox-android-$VER.apk) | **自动兼容所有设备，不用挑** |
-
-          > 这个 APK 是纯 Kotlin 应用，**不含 native 库**（实测 APK 内没有 lib/ 目录）。
-          > 32 位、64 位、ARM、x86 设备都能直接装，不需要按 CPU 架构区分版本。
-
-          ### ✅ 校验和
-
-          $(DL SHA256SUMS.txt)
-
-          ---
-
-          ## 🚀 快速开始
-
-          ### Windows
-
-          下载对应架构的**安装包**，双击安装，装完直接能用。
-
-          程序会自动识别模组。看到「已连接」就正常了。
-          如果显示「没有检测到设备」，到安装目录的 \`drivers\\\` 里跑 \`DrvInstaller_x64.exe\` 装驱动。
-
-          ### Linux
-
-          \`\`\`bash
-          tar -xzf smsatbox-linux-$VER-amd64.tar.gz
-          cd smsatbox-linux-$VER-amd64
-
-          # 串口权限（只需一次，重新登录生效）
-          sudo usermod -aG dialout \$USER
-
-          ./smsatbox --port /dev/ttyUSB0 --web-port 8899 --web-code 你的访问口令
-          \`\`\`
-
-          手机同 WiFi 打开 \`http://<本机IP>:8899\`。
-
-          ### Android
-
-          装 APK，填服务端地址和访问口令。
-          **必须先有一个 Windows 或 Linux 服务端在跑**，否则没有数据。
-
-          ---
-
-          ## ℹ️ 说明
-
-          ### 关于架构支持
-
-          | | 32 位 | 64 位 | ARM32 | ARM64 |
-          | --- | --- | --- | --- | --- |
-          | Windows | ✅ x86 | ✅ x64 | ❌ 不存在 | ✅ |
-          | Linux | ❌ .NET 不支持 | ✅ | ✅ | ✅ |
-          | Android | ✅ 单 APK | ✅ | — | — |
-
-          - **Windows ARM32 不存在这种系统** —— 微软从 Windows RT 之后就没再出过 32 位 ARM 的 Windows
-          - **Linux x86-32 也不支持** —— .NET 8 已移除，只有 ARM32 和 x86-64
-          - Android 没有 native 代码，单个 APK 自动兼容所有架构
-
-          ### 关于 Android 签名
-
-          旧签名密钥因密码泄露已废弃。从 v3.0.1 起使用新密钥。
-
-          **从更早版本升级需要先卸载再装**（签名变更导致无法覆盖安装）。
-          v3.0.1 之后的版本可以正常覆盖升级。
-
-          ### 服务端与客户端
-
-          - Windows / Linux / Docker 安装包 = **服务端**，自带客户端界面
-          - 上报端 = **服务端的精简形态**，直连模组但不开界面
-          - Android = **纯客户端**，只连别人的服务端
-
-          不需要多层次汇总、只在一台电脑上用的话，装 Windows 服务端就够了。
-          EOF
-
+          rm -f notes_body.md
       - name: 校验说明
         run: |
           echo "=== notes.md 前 40 行 ==="

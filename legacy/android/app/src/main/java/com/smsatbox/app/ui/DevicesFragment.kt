@@ -107,7 +107,7 @@ class DevicesFragment : Fragment() {
         }
 
         /** 复用：造一个 M3 outlined 输入框 */
-        fun makeOutlinedField(label: String, hint: String, value: String, phone: Boolean):
+        fun makeOutlinedField(label: String, value: String, phone: Boolean):
                 Pair<com.google.android.material.textfield.TextInputLayout, android.widget.EditText> {
             val layout = com.google.android.material.textfield.TextInputLayout(
                 ctx, null, mdc.attr.textInputOutlinedStyle
@@ -117,9 +117,17 @@ class DevicesFragment : Fragment() {
                     com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
                 setBoxCornerRadii(corner, corner, corner, corner)
             }
+            // ⚠ 不要给 EditText 设 hint。
+            //
+            // TextInputLayout 的浮动标签已经占用了「提示文字」的位置。
+            // 如果 EditText 自己也设了 hint，输入框为空时会同时显示
+            // 浮动标签和 EditText 的 hint，两段文字叠在一起 ——
+            // 这就是之前看到的「重叠字体」。
+            //
+            // 正确做法：TextInputLayout.hint = 标签（会浮动到上方），
+            //          EditText 不设 hint。
             val edit = android.widget.EditText(ctx).apply {
                 setText(value)
-                setHint(hint)
                 inputType = if (phone) android.text.InputType.TYPE_CLASS_PHONE
                 else android.text.InputType.TYPE_CLASS_TEXT
                 isSingleLine = true
@@ -131,7 +139,6 @@ class DevicesFragment : Fragment() {
         // 备注
         val (remarkLayout, remarkInput) = makeOutlinedField(
             getString(R.string.slot_remark),
-            getString(R.string.slot_remark_hint),
             slot.remark,
             phone = false
         )
@@ -140,7 +147,6 @@ class DevicesFragment : Fragment() {
         // 号码（与上一个框留出间距）
         val (numberLayout, numberInput) = makeOutlinedField(
             getString(R.string.slot_number),
-            getString(R.string.slot_number_hint),
             slot.phoneNumber,
             phone = true
         )

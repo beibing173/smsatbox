@@ -1,4 +1,4 @@
-package com.smsatbox.app.ui
+﻿package com.smsatbox.app.ui
 
 import android.content.Intent
 import android.os.Bundle
@@ -67,6 +67,30 @@ class SettingsFragment : Fragment() {
                 else -> R.id.theme_system
             }
         )
+        // ── 动态取色开关 ──────────────────────────────────────────
+        //
+        // Android 12 以下系统没有这个能力，开关置灰并说明原因，
+        // 避免用户以为坏了。
+        val monetAvailable = com.google.android.material.color.DynamicColors
+            .isDynamicColorAvailable()
+
+        binding.monetSwitch.isChecked = Prefs.monetEnabled && monetAvailable
+        binding.monetSwitch.isEnabled = monetAvailable
+
+        if (!monetAvailable) {
+            binding.monetHint.text = getString(R.string.settings_monet_unavailable)
+        }
+
+        binding.monetSwitch.setOnCheckedChangeListener { _, checked ->
+            if (Prefs.monetEnabled == checked) return@setOnCheckedChangeListener
+
+            Prefs.monetEnabled = checked
+
+            // 动态取色在 Application 层应用，改完必须重建 Activity 才生效。
+            // 用 recreate() 而不是手动重组，保证所有页面一致。
+            requireActivity().recreate()
+        }
+
         binding.themeChips.setOnCheckedStateChangeListener { _, checkedIds ->
             val mode = when (checkedIds.firstOrNull()) {
                 R.id.theme_dark -> ThemeMode.DARK

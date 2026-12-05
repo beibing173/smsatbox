@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SMSATBOX</string>
     <string name="app_subtitle">短信 / 未接来电 多卡提醒盒子</string>
@@ -131,4 +131,10 @@
     <!-- ================= 通知渠道 ================= -->
     <string name="channel_messages">消息提醒</string>
     <string name="channel_messages_desc">短信与未接来电的实时提醒</string>
+    <!-- 动态取色（Monet） -->
+    <string name="settings_monet">使用壁纸取色</string>
+    <string name="settings_monet_desc">Android 12 及以上从壁纸自动生成主题配色，关闭则使用 App 内置配色。</string>
+
+    <string name="settings_monet_unavailable">当前系统版本不支持动态取色（需要 Android 12 及以上）</string>
+
 </resources>

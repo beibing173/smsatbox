@@ -1,4 +1,4 @@
-package com.smsatbox.app
+﻿package com.smsatbox.app
 
 import android.app.Application
 import android.app.NotificationChannel
@@ -40,7 +40,10 @@ class SmsatApp : Application() {
         //   里定义的固定品牌配色（即「低版本降级」）。
         // 用 applyToActivitiesIfAvailable 而不是逐 Activity 调用，
         // 是为了保证后续新增的任何 Activity 都自动带上动态配色。
-        if (DynamicColors.isDynamicColorAvailable()) {
+        //
+        // 尊重用户在设置页的开关：关掉就用 App 内置的固定色板。
+        // Android 12 以下没有这个能力，开关自动失效。
+        if (DynamicColors.isDynamicColorAvailable() && Prefs.monetEnabled) {
             DynamicColors.applyToActivitiesIfAvailable(this)
         }
 

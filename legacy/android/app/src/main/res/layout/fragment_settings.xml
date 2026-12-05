@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!--
   设置页 —— Material 3
 
@@ -226,6 +226,22 @@
                             android:layout_height="wrap_content"
                             android:text="@string/settings_theme_light" />
                     </com.google.android.material.chip.ChipGroup>
+
+                    <!-- Material You 动态取色开关（Android 12+ 才生效） -->
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/monetSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="@string/settings_monet" />
+
+                    <TextView
+                        android:id="@+id/monetHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/settings_monet_desc"
+                        android:textAppearance="@style/TextAppearance.SMSATBox.Caption" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

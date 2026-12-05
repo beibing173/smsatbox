@@ -24,11 +24,11 @@ val versionProps = Properties().apply {
 
 val appVersionName: String = versionProps.getProperty("VERSION_NAME")
     ?: System.getenv("SMSATBOX_ANDROID_VERSION")
-    ?: "3.0.5"
+    ?: "4.1.0"
 
-// versionCode 从版本名自动算：3.0.5 → 30005
+// versionCode 从版本名自动算：4.1.0 → 40100
 //   规则：major * 10000 + minor * 100 + patch
-//   这样 3.0.5 → 30005，3.1.0 → 30100，保证单调递增。
+//   这样 4.1.0 → 40100，4.2.0 → 40200，保证单调递增。
 //   如果 version.properties 里显式给了 VERSION_CODE，优先用它（允许手动跳号）。
 val appVersionCode: Int = versionProps.getProperty("VERSION_CODE")?.toIntOrNull()
     ?: run {
@@ -37,7 +37,7 @@ val appVersionCode: Int = versionProps.getProperty("VERSION_CODE")?.toIntOrNull(
             3 -> nums[0] * 10000 + nums[1] * 100 + nums[2]
             2 -> nums[0] * 10000 + nums[1] * 100
             1 -> nums[0] * 10000
-            else -> 30005
+            else -> 40100
         }
     }
 

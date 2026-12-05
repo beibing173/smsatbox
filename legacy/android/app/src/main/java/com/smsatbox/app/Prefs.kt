@@ -1,4 +1,4 @@
-package com.smsatbox.app
+﻿package com.smsatbox.app
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -34,6 +34,14 @@ object Prefs {
     private const val KEY_SERVER = "server_url"
     private const val KEY_TOKEN = "access_token"
     private const val KEY_THEME = "theme_mode"
+
+    /**
+     * 是否启用 Material You 动态取色（Monet）。
+     *
+     * Android 12+ 才有这个能力。开启后主题色从壁纸自动生成，
+     * 关闭则用 App 内置的固定色板。
+     */
+    private const val KEY_MONET = "monet_enabled"
     private const val KEY_NOTIFY = "notify_enabled"
     private const val KEY_LAST_MSG_ID = "last_message_id"
     private const val KEY_USER_NAME = "user_name"
@@ -58,6 +66,15 @@ object Prefs {
     var themeMode: ThemeMode
         get() = ThemeMode.fromKey(sp.getString(KEY_THEME, null))
         set(value) = sp.edit().putString(KEY_THEME, value.key).apply()
+
+    /**
+     * 是否启用动态取色（Monet）。
+     *
+     * 默认 true。Android 12 以下这个值无效（系统不支持）。
+     */
+    var monetEnabled: Boolean
+        get() = sp.getBoolean(KEY_MONET, true)
+        set(value) = sp.edit().putBoolean(KEY_MONET, value).apply()
 
     var notifyEnabled: Boolean
         get() = sp.getBoolean(KEY_NOTIFY, true)
