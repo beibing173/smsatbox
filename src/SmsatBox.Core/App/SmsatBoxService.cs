@@ -118,8 +118,20 @@ public sealed class AppSettings
     /// </summary>
     public string MmscUrl { get; set; } = "";
 
-    /// <summary>是否启用彩信接收（收到 WAP PUSH 时自动下载）。</summary>
-    public bool MmsAutoDownload { get; set; } = true;
+    /// <summary>
+    /// 是否自动下载彩信。
+    ///
+    /// 默认关闭。实测确认 ML307A 无法下载彩信：
+    ///   · 彩信必须走 3gwap APN，但模组不支持 HTTP 绑定 PDP 上下文
+    ///   · 联通 MMSC 需要 WAP 代理协议，模组也不支持
+    /// 四条技术路线全部失败，详见 docs/彩信真机测试报告.md
+    ///
+    /// 关闭时收到彩信通知只入库一条提示，不去尝试下载 ——
+    /// 否则每次都要等 35 秒超时才失败，看起来像程序卡死。
+    ///
+    /// 将来换支持代理的模组（华为 ME909s / 移远 EC20）可手动开启。
+    /// </summary>
+    public bool MmsAutoDownload { get; set; }
 
     /// <summary>
     /// 彩信体积上限（字节）。
@@ -619,25 +631,49 @@ public sealed class SmsatBoxService : IDisposable
     /// </summary>
     private async Task HandleWapPushAsync(Modem.ModemSms sms)
     {
-        if (!_settings.MmsAutoDownload || string.IsNullOrWhiteSpace(_settings.MmscUrl))
+        if (!_settings.MmsAutoDownload)
         {
-            // 没开自动下载 / 没配 MMSC：只提示用户收到了彩信
+            // 未开启自动下载：只入库一条提示，不尝试下载。
+            //
+            // 实测确认当前模组（ML307A）无法下载彩信 —— 需要走 3gwap APN
+            // 和 WAP 代理，模组都不支持。详见 docs/彩信真机测试报告.md
+            //
+            // 所以这里不去下载，避免每次等 35 秒超时。
+            // 用户能看到"收到彩信"，知道有内容，用手机去看。
             var hint = new MessageRecord
             {
                 Kind = MessageKind.Mms,
                 Number = PhoneNumber.Normalize(sms.Number),
-                Content = "收到一条彩信。配置 MMSC 地址后可自动下载。",
+                Content = "收到一条彩信（含图片或媒体内容）。\n" +
+                          "当前设备不支持下载彩信，请用手机查看。",
                 OccurredAt = sms.ReceivedAt,
                 SlotId = sms.SlotId,
                 SendStatus = SendStatus.DownloadFailed,
-                LastError = "未配置 MMSC 地址",
-                DedupKey = BuildDedupKey(MessageKind.Mms, sms.Number, "wap-push", sms.ReceivedAt)
+                LastError = "当前模组不支持彩信下载",
+                DedupKey = BuildDedupKey(MessageKind.Mms, sms.Number, "mms-hint", sms.ReceivedAt)
             };
+
+            var m = _contacts.Match(sms.Number);
+            if (m is not null) hint.ContactName = m.Contact.Name;
+
+            var brand = NumberBrandLookup.Recognize(sms.Number);
+            if (brand.Matched) hint.CarrierBrand = brand.ShortName;
 
             hint.SlotName = GetSlotName(hint.SlotId);
 
             _store.Insert(hint);
             MessageArrived?.Invoke(this, hint);
+
+            StatusText?.Invoke("收到一条彩信（当前设备不支持下载，请用手机查看）");
+            return;
+        }
+
+        // ---- 以下是用户手动开启自动下载后的路径 ----
+        // 当前模组走不通，保留代码供将来换设备使用。
+
+        if (string.IsNullOrWhiteSpace(_settings.MmscUrl))
+        {
+            StatusText?.Invoke("彩信下载需要配置 MMSC 地址");
             return;
         }
 

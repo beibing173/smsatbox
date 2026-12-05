@@ -138,8 +138,6 @@ public partial class MainWindow : Window
         // 服务端列表
         RenderServerList();
 
-        // 彩信配置
-        LoadMmsSettings();
 
         // 上报中心
         LoadUplinkSettings();
