@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,6 +9,7 @@ using SmsatBox.Core.Contacts;
 using SmsatBox.Core.Device;
 using SmsatBox.Core.Modem;
 using SmsatBox.Core.Storage;
+using SmsatBox.Ui.Controls;
 using SmsatBox.Ui.Theme;
 
 namespace SmsatBox.Ui;
@@ -261,6 +262,19 @@ public partial class MainWindow : Window
         PageContacts.Visibility = page == Page.Contacts ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = page == Page.Settings ? Visibility.Visible : Visibility.Collapsed;
 
+        // 页面切换淡入：只动 Opacity + 6px 位移，不做缩放
+        var active = page switch
+        {
+            Page.Messages => (FrameworkElement)PageMessages,
+            Page.Missed => PageMissed,
+            Page.Device => PageDevice,
+            Page.Esim => PageEsim,
+            Page.Contacts => PageContacts,
+            _ => PageSettings
+        };
+
+        MotionHelper.Enter(active, fromOffset: 6, milliseconds: 220);
+
         // 切页时重算一次遮罩，防止它残留在新页面上
         var online = Svc?.IsOnline ?? false;
         ApplyNoDeviceOverlay(online || _devices.Count > 0);
@@ -459,9 +473,11 @@ public partial class MainWindow : Window
     {
         var card = new Border
         {
-            Background = (Brush)FindResource("InputBrush"),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 11, 14, 11),
+            Background = Fluent.Brush("LayerAltBrush"),
+            BorderBrush = Fluent.Brush("StrokeBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(14, 12, 14, 12),
             Margin = new Thickness(0, 0, 0, 8)
         };
 
@@ -470,28 +486,27 @@ public partial class MainWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var left = new StackPanel();
-        left.Children.Add(new TextBlock
-        {
-            Text = $"{s.Name}  ·  {s.Carrier ?? "未知"}",
-            FontSize = 13.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("TextBrush")
-        });
+
+        // 第一行：卡槽名 + 运营商名
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        titleRow.Children.Add(Fluent.Text($"{s.Name}", 14, bold: true));
+        titleRow.Children.Add(Fluent.NeutralChip(s.Carrier ?? "未知"));
+        left.Children.Add(titleRow);
 
         left.Children.Add(new TextBlock
         {
             Text = s.PhoneNumber is { Length: > 0 } p ? p : (s.Iccid ?? "-"),
-            FontSize = 11.5,
-            Margin = new Thickness(0, 3, 0, 0),
-            Foreground = (Brush)FindResource("TextDimBrush")
+            FontSize = 13,
+            Margin = new Thickness(0, 4, 0, 0),
+            Foreground = Fluent.Brush("TextPrimaryBrush")
         });
 
         left.Children.Add(new TextBlock
         {
-            Text = $"{s.RegistrationText ?? "-"}   {s.Dbm} dBm（{s.SignalLevel}/4）",
-            FontSize = 11.5,
-            Margin = new Thickness(0, 2, 0, 0),
-            Foreground = (Brush)FindResource("TextDimBrush")
+            Text = $"{s.RegistrationText ?? "-"}   ·   {s.Dbm} dBm（{s.SignalLevel}/4）",
+            FontSize = 12,
+            Margin = new Thickness(0, 3, 0, 0),
+            Foreground = Fluent.Brush("TextSecondaryBrush")
         });
 
         Grid.SetColumn(left, 0);
@@ -512,51 +527,28 @@ public partial class MainWindow : Window
         return card;
     }
 
+    /// <summary>状态徽标：淡底 + 同色文字，圆角 4。</summary>
     private Border MakeBadge(string text, string brushKey)
     {
-        var brush = (Brush)FindResource(brushKey);
-        var color = ((SolidColorBrush)brush).Color;
-
         return new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(38, color.R, color.G, color.B)),
-            CornerRadius = new CornerRadius(5),
+            Background = Fluent.Tint(brushKey, 0x1F),
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(8, 2, 8, 2),
-            Margin = new Thickness(0, 0, 0, 4),
+            Margin = new Thickness(0, 0, 0, 5),
             HorizontalAlignment = HorizontalAlignment.Right,
-            Child = new TextBlock { Text = text, FontSize = 10.5, Foreground = brush }
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Fluent.Brush(brushKey)
+            }
         };
     }
 
     private void AddRow(Grid grid, string label, string value, string? brushKey = null)
-    {
-        var row = grid.RowDefinitions.Count;
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var lbl = new TextBlock
-        {
-            Text = label,
-            Style = (Style)FindResource("Dim"),
-            Margin = new Thickness(0, 0, 0, 9)
-        };
-        Grid.SetRow(lbl, row);
-        Grid.SetColumn(lbl, 0);
-
-        var val = new TextBlock
-        {
-            Text = value,
-            Style = (Style)FindResource("Body"),
-            Margin = new Thickness(0, 0, 0, 9),
-            TextWrapping = TextWrapping.Wrap
-        };
-        if (brushKey is not null) val.Foreground = (Brush)FindResource(brushKey);
-
-        Grid.SetRow(val, row);
-        Grid.SetColumn(val, 1);
-
-        grid.Children.Add(lbl);
-        grid.Children.Add(val);
-    }
+        => Fluent.AddRow(grid, label, value, brushKey);
 
     // ------------------------------------------------------------------ 未接来电页
 
@@ -612,20 +604,28 @@ public partial class MainWindow : Window
 
         // 按日期分组显示
         var grouped = _missedCalls.GroupBy(c => c.OccurredAt.LocalDateTime.Date);
+        var index = 0;
 
         foreach (var group in grouped)
         {
             var header = new TextBlock
             {
                 Text = FormatDateHeader(group.Key),
-                FontSize = 11.5,
-                Foreground = (Brush)FindResource("TextDimBrush"),
-                Margin = new Thickness(2, 10, 0, 6)
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Fluent.Brush("TextTertiaryBrush"),
+                Margin = new Thickness(2, index == 0 ? 0 : 14, 0, 8)
             };
             MissedList.Children.Add(header);
 
             foreach (var m in group)
-                MissedList.Children.Add(BuildMissedCard(m));
+            {
+                var card = BuildMissedCard(m);
+                MissedList.Children.Add(card);
+
+                // 依次浮现，最多错峰 8 项（再多就会被察觉成卡顿）
+                MotionHelper.StaggerIn(card, index++);
+            }
         }
     }
 
@@ -640,134 +640,92 @@ public partial class MainWindow : Window
 
     private Border BuildMissedCard(MessageRecord m)
     {
-        var errBrush = (Brush)FindResource("ErrBrush");
+        var card = Fluent.HoverCard();
+        card.Cursor = Cursors.Arrow;
 
-        var card = new Border
+        // 最外层再加一列，专门放未读的左侧竖条 —— 比在 HoverCard 内部
+        // 嵌一层负边距的 Grid 简单得多，也不会影响悬停层圆角。
+        var shell = new Grid();
+        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        if (!m.IsRead)
         {
-            Background = (Brush)FindResource("CardBrush"),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(16, 13, 16, 13),
-            Margin = new Thickness(0, 0, 0, 7),
-            BorderBrush = m.IsRead ? Brushes.Transparent : errBrush,
-            BorderThickness = new Thickness(m.IsRead ? 0 : 3, 0, 0, 0)
-        };
+            var bar = new Border
+            {
+                Width = 3,
+                CornerRadius = new CornerRadius(1.5, 0, 0, 1.5),
+                Background = Fluent.Brush("ErrBrush"),
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Margin = new Thickness(2, 10, 0, 10)
+            };
+            Grid.SetColumn(bar, 0);
+            shell.Children.Add(bar);
+        }
 
-        var root = new Grid();
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
+        var root = new Grid { Margin = new Thickness(16, 14, 16, 14) };
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // 图标
-        var errColor = ((SolidColorBrush)errBrush).Color;
-        var icon = new Border
-        {
-            Width = 38,
-            Height = 38,
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.FromArgb(45, errColor.R, errColor.G, errColor.B)),
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        icon.Child = new TextBlock
-        {
-            Text = "☎",
-            FontSize = 16,
-            FontFamily = new FontFamily("Segoe UI Symbol"),
-            Foreground = errBrush,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        // ── 图标 ──
+        var icon = Fluent.IconTile("\uE717", "ErrBrush", 38);
+        icon.Margin = new Thickness(0, 0, 14, 0);
         Grid.SetColumn(icon, 0);
         root.Children.Add(icon);
 
-        // 中间
-        var body = new StackPanel { Margin = new Thickness(12, 0, 12, 0) };
+        // ── 中间内容 ──
+        var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
 
         var title = new StackPanel { Orientation = Orientation.Horizontal };
-        title.Children.Add(new TextBlock
-        {
-            Text = m.ContactName ?? m.Number,
-            FontSize = 14,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("TextBrush")
-        });
+        title.Children.Add(Fluent.Text(m.ContactName ?? m.Number, 14, bold: true));
 
         if (m.CarrierBrand is not null)
-        {
-            title.Children.Add(new Border
-            {
-                Background = (Brush)FindResource("BorderBrush2"),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(6, 1, 6, 1),
-                Margin = new Thickness(8, 1, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock
-                {
-                    Text = m.CarrierBrand,
-                    FontSize = 10.5,
-                    Foreground = (Brush)FindResource("TextDimBrush")
-                }
-            });
-        }
+            title.Children.Add(Fluent.NeutralChip(m.CarrierBrand));
 
         if (m.ContactName is not null)
         {
             title.Children.Add(new TextBlock
             {
                 Text = m.Number,
-                FontSize = 11.5,
-                Foreground = (Brush)FindResource("TextDimBrush"),
-                Margin = new Thickness(8, 1, 0, 0),
+                FontSize = 12,
+                Foreground = Fluent.Brush("TextSecondaryBrush"),
+                Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });
         }
 
         body.Children.Add(title);
 
-        // 振铃时长等细节
         var detail = new List<string>();
         if (m.RingSeconds is { } secs) detail.Add($"响铃 {secs:F0} 秒");
-        detail.Add(m.OccurredAt.LocalDateTime.ToString("HH:mm:ss"));
+        detail.Add(m.OccurredAt.LocalDateTime.ToString("HH:mm"));
         if (m.IsRead) detail.Add("已查看");
 
         body.Children.Add(new TextBlock
         {
             Text = string.Join("   ·   ", detail),
-            FontSize = 11.5,
-            Foreground = (Brush)FindResource("TextDimBrush"),
+            FontSize = 12,
+            Foreground = Fluent.Brush("TextSecondaryBrush"),
             Margin = new Thickness(0, 5, 0, 0)
         });
 
         Grid.SetColumn(body, 1);
         root.Children.Add(body);
 
-        // 右侧：回拨按钮
-        var actions = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var callback = new Border
-        {
-            Background = new SolidColorBrush(Color.FromArgb(40,
-                ((SolidColorBrush)FindResource("AccentBrush")).Color.R,
-                ((SolidColorBrush)FindResource("AccentBrush")).Color.G,
-                ((SolidColorBrush)FindResource("AccentBrush")).Color.B)),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(11, 5, 11, 5),
-            Cursor = Cursors.Hand,
-            Child = new TextBlock
-            {
-                Text = "回拨",
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("AccentBrush")
-            }
-        };
-
+        // ── 右侧回拨 ──
         var num = m.Number;
-        callback.MouseLeftButtonUp += (_, _) => DoCallBack(num);
-        actions.Children.Add(callback);
+        var callback = Fluent.ActionPill("回拨", "AccentBrush", () => DoCallBack(num));
+        callback.Margin = new Thickness(0);
+        callback.VerticalAlignment = VerticalAlignment.Center;
 
-        Grid.SetColumn(actions, 2);
-        root.Children.Add(actions);
+        Grid.SetColumn(callback, 2);
+        root.Children.Add(callback);
 
-        card.Child = root;
+        Grid.SetColumn(root, 1);
+        shell.Children.Add(root);
+
+        Fluent.SetContent(card, shell);
 
         // 点卡片标已读
         var rec = m;
@@ -905,9 +863,11 @@ public partial class MainWindow : Window
                 {
                     var card = new Border
                     {
-                        Background = (Brush)FindResource("InputBrush"),
-                        CornerRadius = new CornerRadius(8),
-                        Padding = new Thickness(14, 10, 14, 10),
+                        Background = Fluent.Brush("LayerAltBrush"),
+                        BorderBrush = Fluent.Brush("StrokeBrush"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(14, 11, 14, 11),
                         Margin = new Thickness(0, 0, 0, 8)
                     };
 
@@ -915,16 +875,16 @@ public partial class MainWindow : Window
                     sp.Children.Add(new TextBlock
                     {
                         Text = string.IsNullOrEmpty(p.Name) ? p.Iccid : p.Name,
-                        FontSize = 13,
+                        FontSize = 14,
                         FontWeight = FontWeights.SemiBold,
-                        Foreground = (Brush)FindResource("TextBrush")
+                        Foreground = Fluent.Brush("TextPrimaryBrush")
                     });
                     sp.Children.Add(new TextBlock
                     {
                         Text = $"{p.Provider}   {p.Iccid}",
-                        FontSize = 11,
+                        FontSize = 12,
                         Margin = new Thickness(0, 3, 0, 0),
-                        Foreground = (Brush)FindResource("TextDimBrush")
+                        Foreground = Fluent.Brush("TextSecondaryBrush")
                     });
 
                     card.Child = sp;
@@ -972,73 +932,73 @@ public partial class MainWindow : Window
 
         EmptyHint.Visibility = Visibility.Collapsed;
 
+        var index = 0;
         foreach (var m in _messages)
-            MessageList.Children.Add(BuildMessageCard(m));
+        {
+            var card = BuildMessageCard(m);
+            MessageList.Children.Add(card);
+            MotionHelper.StaggerIn(card, index++);
+        }
     }
 
     private Border BuildMessageCard(MessageRecord m)
     {
         var isCall = m.Kind == MessageKind.Call;
-        var accent = (Brush)FindResource(isCall ? "CallBrush" : "SmsBrush");
+        var accentKey = isCall ? "CallBrush" : "SmsBrush";
 
-        var card = new Border
+        var card = Fluent.HoverCard();
+
+        var shell = new Grid();
+        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        // 未读：左侧竖条用强调色（短信蓝 / 通话紫）
+        if (!m.IsRead)
         {
-            Background = (Brush)FindResource("CardBrush"),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(16, 13, 16, 13),
-            Margin = new Thickness(0, 0, 0, 7),
-            BorderBrush = m.IsRead ? Brushes.Transparent : accent,
-            BorderThickness = new Thickness(m.IsRead ? 0 : 2, 0, 0, 0)
-        };
+            var bar = new Border
+            {
+                Width = 3,
+                CornerRadius = new CornerRadius(1.5, 0, 0, 1.5),
+                Background = Fluent.Brush(accentKey),
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Margin = new Thickness(2, 10, 0, 10)
+            };
+            Grid.SetColumn(bar, 0);
+            shell.Children.Add(bar);
+        }
 
-        var root = new Grid();
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+        var root = new Grid { Margin = new Thickness(16, 14, 16, 14) };
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var accentColor = ((SolidColorBrush)accent).Color;
-        var iconBox = new Border
-        {
-            Width = 36,
-            Height = 36,
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.FromArgb(40, accentColor.R, accentColor.G, accentColor.B)),
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        iconBox.Child = new TextBlock
-        {
-            Text = isCall ? "☎" : "✉",
-            FontSize = 15,
-            FontFamily = new FontFamily("Segoe UI Symbol"),
-            Foreground = accent,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        // ── 图标 ──
+        var iconBox = Fluent.IconTile(isCall ? "\uE717" : "\uE715", accentKey, 36);
+        iconBox.Margin = new Thickness(0, 0, 14, 0);
         Grid.SetColumn(iconBox, 0);
         root.Children.Add(iconBox);
 
-        var body = new StackPanel { Margin = new Thickness(12, 0, 12, 0) };
+        // ── 正文 ──
+        var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
 
         var header = new StackPanel { Orientation = Orientation.Horizontal };
-        header.Children.Add(new TextBlock
-        {
-            Text = m.ContactName ?? m.Number,
-            FontSize = 13.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("TextBrush")
-        });
+        header.Children.Add(Fluent.Text(m.ContactName ?? m.Number, 14, bold: true));
 
-        if (m.CarrierBrand is not null) header.Children.Add(MakeTag(m.CarrierBrand, "BorderBrush2", "TextDimBrush"));
-        if (m.CallOutcome == "Missed") header.Children.Add(MakeTag("未接", "ErrBrush", null, filled: true));
+        if (m.CarrierBrand is not null)
+            header.Children.Add(Fluent.NeutralChip(m.CarrierBrand));
+
+        if (m.CallOutcome == "Missed")
+            header.Children.Add(Fluent.Chip("未接", "ErrBrush", filled: true));
 
         if (m.ContactName is not null)
         {
             header.Children.Add(new TextBlock
             {
                 Text = m.Number,
-                FontSize = 11,
-                Foreground = (Brush)FindResource("TextDimBrush"),
-                Margin = new Thickness(8, 1, 0, 0)
+                FontSize = 12,
+                Foreground = Fluent.Brush("TextSecondaryBrush"),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
             });
         }
 
@@ -1047,56 +1007,54 @@ public partial class MainWindow : Window
         body.Children.Add(new TextBlock
         {
             Text = m.Content,
-            FontSize = 13,
-            Foreground = (Brush)FindResource("TextBrush"),
+            FontSize = 14,
+            Foreground = Fluent.Brush("TextPrimaryBrush"),
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 5, 0, 0),
-            MaxHeight = 90
+            LineHeight = 21,
+            Margin = new Thickness(0, 6, 0, 0),
+            MaxHeight = 96
         });
 
+        // ── 验证码：一键复制 ──
         if (!string.IsNullOrEmpty(m.Code))
         {
-            var codeBtn = new Border
+            var code = m.Code!;
+            var codeBtn = Fluent.ActionPill($"验证码 {code}  ·  点击复制", "WarnBrush", () =>
             {
-                Background = new SolidColorBrush(Color.FromArgb(45, 245, 165, 36)),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 4, 10, 4),
-                Margin = new Thickness(0, 7, 0, 0),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Cursor = Cursors.Hand,
-                ToolTip = "点击复制"
-            };
-            codeBtn.Child = new TextBlock
-            {
-                Text = $"验证码 {m.Code}  · 点击复制",
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("WarnBrush")
-            };
-            var code = m.Code;
-            codeBtn.MouseLeftButtonUp += (_, _) =>
-            {
-                try { Clipboard.SetText(code); SetStatus($"已复制验证码 {code}"); }
-                catch { }
-            };
+                try
+                {
+                    Clipboard.SetText(code);
+                    SetStatus($"已复制验证码 {code}");
+                    ShowToast("已复制", code, isAlert: false);
+                }
+                catch
+                {
+                    // 剪贴板被占用时忽略
+                }
+            });
+
             body.Children.Add(codeBtn);
         }
 
         Grid.SetColumn(body, 1);
         root.Children.Add(body);
 
+        // ── 右侧时间 ──
         var time = new TextBlock
         {
             Text = FormatTime(m.OccurredAt),
-            FontSize = 11,
-            Foreground = (Brush)FindResource("TextDimBrush"),
+            FontSize = 12,
+            Foreground = Fluent.Brush("TextTertiaryBrush"),
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 2, 0, 0)
+            Margin = new Thickness(12, 2, 0, 0)
         };
         Grid.SetColumn(time, 2);
         root.Children.Add(time);
 
-        card.Child = root;
+        Grid.SetColumn(root, 1);
+        shell.Children.Add(root);
+
+        Fluent.SetContent(card, shell);
 
         var record = m;
         card.MouseLeftButtonUp += (_, _) =>
@@ -1111,25 +1069,6 @@ public partial class MainWindow : Window
         };
 
         return card;
-    }
-
-    private Border MakeTag(string text, string bgKey, string? fgKey, bool filled = false)
-    {
-        var bg = (Brush)FindResource(bgKey);
-        var fg = fgKey is null ? Brushes.White : (Brush)FindResource(fgKey);
-
-        if (!filled && bg is SolidColorBrush sb)
-            bg = new SolidColorBrush(Color.FromArgb(50, sb.Color.R, sb.Color.G, sb.Color.B));
-
-        return new Border
-        {
-            Background = bg,
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(6, 1, 6, 1),
-            Margin = new Thickness(8, 1, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = text, FontSize = 10.5, Foreground = fg }
-        };
     }
 
     private static string FormatTime(DateTimeOffset t)
@@ -1175,62 +1114,100 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------------ 浮层提示
 
+    /// <summary>
+    /// 右下角 Toast。
+    ///
+    /// Fluent 版的改动：
+    ///   · 不再每次往根 Grid 里塞 Border（旧做法会把根布局越堆越乱），
+    ///     改成统一投到 ToastHost 这个竖向 StackPanel，天然堆叠不错位
+    ///   · 进场淡入 + 上浮 12px，退场先淡出再移除
+    ///   · 最多同时留 3 条，多了把最旧的挤掉，避免刷屏时糊满右下角
+    /// </summary>
     private void ShowToast(string title, string detail, bool isAlert = false)
     {
-        if (Content is not Grid root) return;
+        if (ToastHost is null) return;
 
-        var toast = new Border
+        while (ToastHost.Children.Count >= 3)
+            ToastHost.Children.RemoveAt(0);
+
+        var accentKey = isAlert ? "ErrBrush" : "AccentBrush";
+
+        // 卡片本体
+        var card = new Border
         {
-            Background = (Brush)FindResource("PanelBrush"),
-            BorderBrush = (Brush)FindResource(isAlert ? "ErrBrush" : "BorderBrush2"),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(16, 12, 16, 12),
-            Width = 300,
+            Background = Fluent.Brush("FlyoutBackgroundBrush"),
+            BorderBrush = Fluent.Brush("StrokeStrongBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 8, 0, 0),
+            Width = 320,
             HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 24, 24),
             Effect = new System.Windows.Media.Effects.DropShadowEffect
             {
-                BlurRadius = 18,
-                ShadowDepth = 3,
-                Opacity = 0.45,
+                BlurRadius = 20,
+                ShadowDepth = 4,
+                Direction = 270,
+                Opacity = 0.3,
                 Color = Colors.Black
             }
         };
 
-        var sp = new StackPanel();
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        // 左侧状态色竖条，用它代替整块彩色背景，更克制
+        var stripe = new Border
+        {
+            Width = 3,
+            CornerRadius = new CornerRadius(1.5, 0, 0, 1.5),
+            Background = Fluent.Brush(accentKey),
+            Margin = new Thickness(0, 12, 0, 12)
+        };
+        Grid.SetColumn(stripe, 0);
+        grid.Children.Add(stripe);
+
+        var sp = new StackPanel { Margin = new Thickness(14, 12, 16, 12) };
+
         sp.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = 12.5,
+            FontSize = 12,
             FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource(isAlert ? "ErrBrush" : "TextBrush")
+            Foreground = Fluent.Brush(accentKey)
         });
+
         sp.Children.Add(new TextBlock
         {
             Text = detail,
             FontSize = 15,
-            FontWeight = FontWeights.Bold,
-            Foreground = (Brush)FindResource("TextBrush"),
-            Margin = new Thickness(0, 5, 0, 0),
-            TextTrimming = TextTrimming.CharacterEllipsis
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Fluent.Brush("TextPrimaryBrush"),
+            Margin = new Thickness(0, 4, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap
         });
 
-        toast.Child = sp;
+        Grid.SetColumn(sp, 1);
+        grid.Children.Add(sp);
 
-        Grid.SetColumnSpan(toast, 2);
-        root.Children.Add(toast);
+        card.Child = grid;
 
+        ToastHost.Children.Add(card);
+        MotionHelper.Enter(card, fromOffset: 12, milliseconds: 200);
+
+        // 5 秒后自动淡出移除
         var timer = new System.Windows.Threading.DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(5)
         };
+
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            root.Children.Remove(toast);
+            MotionHelper.FadeOut(card, 180, () => ToastHost.Children.Remove(card));
         };
+
         timer.Start();
     }
 
@@ -1247,32 +1224,57 @@ public partial class MainWindow : Window
             ContactList.Children.Add(new TextBlock
             {
                 Text = "通讯录为空。",
-                Style = (Style)FindResource("Dim")
+                Style = (Style)FindResource("CaptionText"),
+                Margin = new Thickness(2, 8, 0, 0)
             });
             return;
         }
+
+        var index = 0;
 
         foreach (var c in contacts)
         {
             var brand = NumberBrandLookup.Recognize(c.Number);
 
-            var card = new Border
+            var card = Fluent.HoverCard();
+
+            var panel = new StackPanel
             {
-                Background = (Brush)FindResource("CardBrush"),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(16, 11, 16, 11),
-                Margin = new Thickness(0, 0, 0, 7)
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(16, 12, 16, 12)
             };
 
-            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            // 姓名缩写头像：Fluent 通讯录的常见做法，比纯文字列表更有识别度
+            var initial = string.IsNullOrWhiteSpace(c.Name) ? "#" : c.Name[..1];
+            var avatar = new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(17),
+                Background = Fluent.AccentTint(0x22),
+                Margin = new Thickness(0, 0, 14, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = initial,
+                    FontSize = 14,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = Fluent.Brush("AccentBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            panel.Children.Add(avatar);
 
             panel.Children.Add(new TextBlock
             {
                 Text = c.Name,
-                FontSize = 13.5,
+                FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
-                Width = 140,
-                Foreground = (Brush)FindResource("TextBrush")
+                Width = 150,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = Fluent.Brush("TextPrimaryBrush")
             });
 
             panel.Children.Add(new TextBlock
@@ -1280,21 +1282,17 @@ public partial class MainWindow : Window
                 Text = c.Number,
                 FontSize = 13,
                 Width = 150,
-                Foreground = (Brush)FindResource("TextDimBrush")
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = Fluent.Brush("TextSecondaryBrush")
             });
 
             if (brand.Matched)
-            {
-                panel.Children.Add(new TextBlock
-                {
-                    Text = brand.ShortName,
-                    FontSize = 11,
-                    Foreground = (Brush)FindResource("AccentBrush")
-                });
-            }
+                panel.Children.Add(Fluent.NeutralChip(brand.ShortName));
 
-            card.Child = panel;
+            Fluent.SetContent(card, panel);
             ContactList.Children.Add(card);
+
+            MotionHelper.StaggerIn(card, index++);
         }
     }
 

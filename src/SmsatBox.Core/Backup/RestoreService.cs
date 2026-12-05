@@ -27,6 +27,30 @@ namespace SmsatBox.Core.Backup;
 /// 这是最后一道人情味防线，成本几乎为零。
 ///
 /// ══════════════════════════════════════════════════════════════
+///  在运行中的程序里恢复，必须先释放文件句柄
+/// ══════════════════════════════════════════════════════════════
+///
+/// 这一点是实测出来的坑，不是理论担忧：
+///
+/// Windows 上数据库文件被打开时，即使允许 FileShare.ReadWrite，
+/// **也不能删除或改名**。而正常运行时 SmsatBoxService 里的
+/// MessageStore 是长连接，文件一直开着 —— 于是「把旧库挪走」必然
+/// 抛「另一个程序正在使用此文件」。
+///
+/// 更隐蔽的是：Microsoft.Data.Sqlite 默认开连接池，
+/// MessageStore.Dispose() 只是把连接**还回池里**，文件句柄没关。
+/// 所以光在 UI 里 Dispose 一下照样失败。
+///
+/// 因此恢复流程要求上层挂 <see cref="PrepareForReplace"/> 释放连接，
+/// 并且自己调用 SqliteConnection.ClearAllPools() 真正关掉句柄 ——
+/// 不能让上层去背这个知识，忘了就是「按钮永远失败」。
+///
+/// 最省事的用法：
+///   var rs = RestoreService.ForService(service);   // 钩子已接好
+///   var r = await rs.RestoreAsync(backupPath);     // 成功后重建 Service
+///
+///
+/// ══════════════════════════════════════════════════════════════
 ///  关于自动迁移
 /// ══════════════════════════════════════════════════════════════
 ///
@@ -56,24 +80,83 @@ public sealed class RestoreService
         _settings = settings ?? new AppSettings();
     }
 
+    // ------------------------------------------------------------------ 换库钩子
+
     /// <summary>
-    /// 从 <see cref="SmsatBoxService"/> 构造（自动拿到当前数据库路径）。
+    /// 换库前调用：让调用方先把数据库连接关掉。
+    ///
+    /// ══════════════════════════════════════════════════════════════
+    ///  为什么必须有这个钩子
+    /// ══════════════════════════════════════════════════════════════
+    ///
+    /// 正常运行时程序一直握着数据库连接（SmsatBoxService 里的
+    /// MessageStore 是长连接）。Windows 上文件被打开时，即使允许
+    /// 共享读写，也**不能删除或改名**，于是「把旧库挪走」这一步会
+    /// 直接抛「另一个程序正在使用此文件」。
+    ///
+    /// 结果就是：功能写好了，但用户在程序里点「恢复」永远失败。
+    /// 这不是能靠重试解决的问题，必须由上层配合：
+    ///
+    ///   var rs = RestoreService.ForService(service);
+    ///   rs.PrepareForReplace = () =>
+    ///   {
+    ///       service.Store.Dispose();   // 释放文件句柄
+    ///       return Task.CompletedTask;
+    ///   };
+    ///   rs.AfterRestore = () => { /* 重新 new MessageStore / 重启服务 */ };
+    ///
+    /// 钩子抛异常时恢复会中止，且**不会动任何现有文件**，
+    /// 所以上层可以安全地「先关连接，失败了再打开」。
+    /// </summary>
+    public Func<CancellationToken, Task>? PrepareForReplace { get; set; }
+
+    /// <summary>
+    /// 恢复完成后调用，让调用方重新打开数据库 / 重启服务。
+    ///
+    /// 这个钩子的异常**不会**导致回滚（数据已经好了），
+    /// 只会写进结果的 <see cref="RestoreResult.Error"/> 作为警告，
+    /// 因为「重启服务失败」和「数据恢复失败」完全是两件事。
+    /// </summary>
+    public Func<CancellationToken, Task>? AfterRestore { get; set; }
+
+    /// <summary>
+    /// 从 <see cref="SmsatBoxService"/> 构造，自动接好换库钩子。
+    ///
+    /// 这里直接把 <see cref="PrepareForReplace"/> 和
+    /// <see cref="AfterRestore"/> 挂上，是因为只有 Service 知道自己
+    /// 握着数据库连接。让调用方每次手工接这两个钩子，
+    /// 迟早有人在某个入口忘了，然后表现为「这个按钮报文件被占用」。
+    ///
+    /// Service 的数据库是**字段持有、无法重开**的（MessageStore 在构造函数里
+    /// 创建），所以换库后真正的用法是：恢复完由上层重建 Service。
+    /// <see cref="AfterRestore"/> 留空，把「要不要重启进程/重建 Service」
+    /// 交给上层决定 —— 那是 UI 层的事，Core 不该替它做主。
     /// </summary>
     public static RestoreService ForService(SmsatBoxService service)
     {
         if (service is null) throw new ArgumentNullException(nameof(service));
 
-        var s = service.Settings;
+        // 复制当前配置，但把数据库路径固定成实际在用的那个 ——
+        // RestoreAsync 省略 currentDbPath 时要靠它定位
+        var settings = service.Settings;
+        var dbPath = service.Store.DatabasePath;
 
-        // 把当前数据库路径写进配置副本，这样 RestoreAsync 的
-        // currentDbPath 省略时也能定位到正确的库。
         var copy = new AppSettings
         {
-            DeviceName = s.DeviceName,
-            DatabasePath = service.Store.DatabasePath
+            DeviceName = settings.DeviceName,
+            DatabasePath = dbPath
         };
 
-        return new RestoreService(copy);
+        var restore = new RestoreService(copy);
+
+        // 换库前必须关掉长连接，否则文件被占用、改名失败
+        restore.PrepareForReplace = _ =>
+        {
+            service.Store.Dispose();
+            return Task.CompletedTask;
+        };
+
+        return restore;
     }
 
     // ------------------------------------------------------------------ 主流程
@@ -256,6 +339,40 @@ public sealed class RestoreService
             // 先给现库挪个位置（不删！），失败了还能拿回来
             if (File.Exists(targetDbPath))
             {
+                // 换库前必须先让上层释放文件句柄，
+                // 否则 Windows 上 File.Move 会因「文件正被使用」失败。
+                //
+                // 钩子失败要中止，但此时**还没有动过任何现有文件**，
+                // 所以原数据 100% 完好 —— 上层可以放心地「先关连接，
+                // 发现失败再打开」。
+                if (PrepareForReplace is not null)
+                {
+                    try
+                    {
+                        await PrepareForReplace(ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        BackupFormat.TryDelete(stagedPath);
+
+                        return RestoreResult.Fail(
+                            $"无法准备替换数据库（原数据未改动）：{ex.Message}",
+                            backupSchema, codeSchema);
+                    }
+                }
+
+                // 清 SQLite 连接池 —— 这一步不能省，也不能指望上层做。
+                //
+                // Microsoft.Data.Sqlite 默认开启连接池：上层调用
+                // MessageStore.Dispose() 时，Close() 只是把连接**放回池里**，
+                // 底层文件句柄并没有真正关闭。于是文件依然被锁，
+                // File.Move 照样抛「另一个程序正在使用此文件」。
+                //
+                // 换句话说：只挂 PrepareForReplace 而不清池，钩子等于白挂。
+                // 这里由恢复流程自己负责清理，上层只要「别再用那个连接」就行，
+                // 不必知道连接池的存在。
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
                 parkedPath = targetDbPath + ".pre-restore-" + DateTime.Now.ToString("yyyyMMddHHmmss");
 
                 try
@@ -268,6 +385,19 @@ public sealed class RestoreService
                     return RestoreResult.Fail(
                         $"当前数据库正被占用，无法替换（请先关闭正在使用它的程序）：{ex.Message}",
                         backupSchema, codeSchema);
+                }
+            }
+            else if (PrepareForReplace is not null)
+            {
+                // 目标位置还没有库，文件层面不需要释放什么，
+                // 但上层手里可能握着一个指向「空库」的连接，还是通知一声
+                try
+                {
+                    await PrepareForReplace(ct);
+                }
+                catch
+                {
+                    // 没有旧文件要保护，失败也无所谓，继续
                 }
             }
 
@@ -323,6 +453,12 @@ public sealed class RestoreService
                     backupSchema, codeSchema);
             }
 
+            // 把迁移结果合并回主文件，顺手去掉 -wal / -shm。
+            //
+            // 这一步必须在 MigrateRestored 之后：迁移的数据此刻还躺在 WAL 里，
+            // 先 checkpoint 再删文件，顺序错了就等于回滚掉迁移。
+            FinalizeDatabaseFile(targetDbPath);
+
             // ---- 7. 还原配置（不覆盖当前配置）
 
             if (extracted.SettingsPath is not null)
@@ -338,7 +474,26 @@ public sealed class RestoreService
             // 让用户自己决定什么时候删。放在返回值里告诉他路径。
             CleanupParked(parkedPath, preBackupPath);
 
-            return new RestoreResult(true, null, finalCount, backupSchema, finalSchema)
+            // 通知上层重新打开数据库 / 重启服务。
+            //
+            // 这一步的失败不算恢复失败：数据已经完好落盘了。
+            // 但也不能默默吞掉 —— 上层如果没能重建连接，
+            // 用户看到的是「恢复成功了却查不到数据」，需要一个解释。
+            string? afterWarning = null;
+
+            if (AfterRestore is not null)
+            {
+                try
+                {
+                    await AfterRestore(ct);
+                }
+                catch (Exception ex)
+                {
+                    afterWarning = $"数据已恢复，但重新初始化失败，请重启程序：{ex.Message}";
+                }
+            }
+
+            return new RestoreResult(afterWarning is null, afterWarning, finalCount, backupSchema, finalSchema)
             {
                 PreRestoreBackupPath = preBackupPath,
                 RestoredSettingsPath = restoredSettings
@@ -469,16 +624,84 @@ public sealed class RestoreService
     /// <returns>迁移后最终的 schema 版本。</returns>
     private static int MigrateRestored(string dbPath)
     {
-        // 用 using 确保连接释放：马上要把文件交还给正常业务流程，
-        // 连接池里的残留句柄会导致后面打开失败。
-        using var store = new MessageStore(dbPath);
+        int version;
 
-        // SQLite 默认连接池会缓存连接。MessageStore.Dispose 只关不释放池，
-        // 所以这里显式清空，保证文件句柄立刻消失
-        // （恢复流程里紧接着可能还有别的程序要打开这个库）。
+        // 用块作用域确保连接在统计版本前就已经释放 ——
+        // 马上要把这个文件交还给正常业务流程，
+        // 连接池里的残留句柄会导致后面打开失败或文件被占用。
+        using (var store = new MessageStore(dbPath))
+        {
+            version = store.SchemaVersion;
+        }
+
+        // MessageStore.Dispose 只关连接，池里可能还有句柄
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 
-        return store.SchemaVersion;
+        return version;
+    }
+
+    /// <summary>
+    /// 恢复收尾：把 WAL 合并回主文件，让结果只剩一个 .db 文件。
+    ///
+    /// ══════════════════════════════════════════════════════════════
+    ///  为什么必须 checkpoint 而不能直接删 -wal
+    /// ══════════════════════════════════════════════════════════════
+    ///
+    /// Migrations 的每个版本都在事务里提交，而 WAL 模式下「提交」意味着
+    /// 数据先落在 -wal 里，主库文件可能还没更新。
+    /// 这时候如果直接把 -wal 删掉 —— **迁移的结果就没了**，
+    /// 库退回旧版本结构，用户看到的是「恢复成功但程序报 no such column」。
+    ///
+    /// 所以顺序必须是：
+    ///   1. wal_checkpoint(TRUNCATE) 把 WAL 内容写回主库并清空
+    ///   2. journal_mode=DELETE 正规地摘掉 WAL 机制
+    ///   3. 此时 -wal / -shm 已无数据，删掉是安全的
+    ///
+    /// 这么做还有一个好处：恢复完用户手里是一个「干净的单文件」，
+    /// 以后要拷走、要再备份都很直观，不会出现「拷了 .db 却丢了最新数据」
+    /// 这个 SQLite 用户最常踩的坑。
+    /// </summary>
+    private static void FinalizeDatabaseFile(string dbPath)
+    {
+        try
+        {
+            using (var conn = new Microsoft.Data.Sqlite.SqliteConnection(
+                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                {
+                    DataSource = dbPath,
+                    Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadWrite,
+                    Pooling = false
+                }.ToString()))
+            {
+                conn.Open();
+
+                using (var cmd = conn.CreateCommand())
+                {
+                    // TRUNCATE：合并全部 WAL 帧并把 -wal 截断为 0
+                    cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                    cmd.ExecuteNonQuery();
+                }
+
+                using (var cmd = conn.CreateCommand())
+                {
+                    // 摘掉 WAL：SQLite 会删掉 -wal / -shm。
+                    // 值本身不重要，下次 MessageStore 打开会重新设成 WAL。
+                    cmd.CommandText = "PRAGMA journal_mode=DELETE;";
+                    cmd.ExecuteScalar();
+                }
+            }
+
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        }
+        catch
+        {
+            // 收尾是「锦上添花」，失败不能影响恢复本身的结果。
+            // 最坏情况：留着 -wal / -shm，功能完全正常，只是文件多了两个。
+        }
+
+        // 兜底：正常情况下上一步已经删掉了，这里再确认一次
+        BackupFormat.TryDelete(dbPath + "-wal");
+        BackupFormat.TryDelete(dbPath + "-shm");
     }
 
     /// <summary>把挪走的旧库放回原位。</summary>

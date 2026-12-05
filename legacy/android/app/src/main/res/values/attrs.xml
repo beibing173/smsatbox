@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SMSATBOX · 自定义主题属性
+
+  M3 的系统色角色（primary / surface / error …）由 material 库自己声明，
+  这里只补充 M3 **没有定义**、但本应用需要的业务语义色：
+
+      colorSuccess / colorSuccessContainer → 设备在线、发送成功
+      colorWarning / colorWarningContainer → 离线、无信号、套餐将到期
+
+  这样布局里可以直接写 ?attr/colorSuccess，
+  既跟随深浅色自动切换，也能在深色主题里单独调对比度，
+  比在布局里硬编码 @color/ok、@color/warn 更符合 M3 的用法。
+-->
+<resources>
+
+    <!-- 成功 / 在线 -->
+    <attr name="colorSuccess" format="color" />
+    <attr name="colorOnSuccess" format="color" />
+    <attr name="colorSuccessContainer" format="color" />
+    <attr name="colorOnSuccessContainer" format="color" />
+
+    <!-- 警告 / 离线 -->
+    <attr name="colorWarning" format="color" />
+    <attr name="colorOnWarning" format="color" />
+    <attr name="colorWarningContainer" format="color" />
+    <attr name="colorOnWarningContainer" format="color" />
+
+    <!-- 验证码强调块（primary 容器色的语义别名，便于整站统一调整） -->
+    <attr name="colorCodeContainer" format="color" />
+    <attr name="colorOnCodeContainer" format="color" />
+
+</resources>

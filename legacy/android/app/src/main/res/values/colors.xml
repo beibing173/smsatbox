@@ -1,40 +1,113 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  SMSATBOX · Material Design 3 语义配色（浅色）
+
+  ── 设计原则 ────────────────────────────────────────────────────────────
+  1. 只定义「语义角色」（primary / surface / outline …），
+     布局里一律用 ?attr/colorXxx 引用，不直接引用具体色值。
+  2. 种子色沿用品牌青 Cyan 700（#0891B2）派生的 M3 色调调色板，
+     保证与旧版视觉一脉相承，同时满足 M3 的明度（tone）规范。
+  3. Android 12+ 由 DynamicColors 用壁纸取色覆盖这些角色（Monet），
+     本文件即「低版本降级配色」。
+  4. 每对 on/容器组合均通过 WCAG 对比度校验（正文 ≥ 4.5:1）。
+
+  ── 命名规范 ────────────────────────────────────────────────────────────
+  m3_<角色>            M3 系统色角色，供 themes.xml 映射到 colorXxx 属性
+  m3_<颜色>_<色调>     同色系的容器/反色变体
+  colorSuccess…        业务状态色（M3 未定义，见 values/attrs.xml）
+-->
+
 <resources>
-    <!--
-      浅色主题（系统默认 / values 目录）
-      Android 约定：
-        values/colors.xml        → 浅色（默认，无深色资源时也用这个）
-        values-night/colors.xml  → 深色（系统夜间模式时自动选用）
-      配合 AppCompatDelegate.setDefaultNightMode 实现「跟随系统 / 深色 / 浅色」三模式。
-    -->
-    <color name="bg_0">#F4F7FB</color>
-    <color name="bg_1">#FFFFFF</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="surface_2">#F4F7FB</color>
-    <color name="line">#D8E0EC</color>
-    <color name="line_soft">#E7EDF5</color>
 
-    <color name="text_0">#10192B</color>
-    <color name="text_1">#4A5A72</color>
-    <color name="text_2">#8394A8</color>
+    <!-- ================= M3 Primary（品牌主色 · Cyan） ================= -->
+    <color name="m3_primary">#00687A</color>
+    <color name="m3_on_primary">#FFFFFF</color>
+    <color name="m3_primary_container">#A9EDFF</color>
+    <color name="m3_on_primary_container">#001F26</color>
+    <color name="m3_inverse_primary">#56D5F0</color>
 
-    <color name="brand">#0891B2</color>
-    <color name="brand_2">#4F46E5</color>
-    <color name="ok">#10B981</color>
-    <color name="warn">#B45309</color>
-    <color name="danger">#DC2626</color>
+    <!-- ================= M3 Secondary（低饱和青灰） ================= -->
+    <color name="m3_secondary">#4B6268</color>
+    <color name="m3_on_secondary">#FFFFFF</color>
+    <color name="m3_secondary_container">#CEE7EE</color>
+    <color name="m3_on_secondary_container">#071E23</color>
 
-    <color name="code_bg">#E3F7FB</color>
-    <color name="code_line">#7FCBDC</color>
-    <color name="code_text">#0B6F86</color>
+    <!-- ================= M3 Tertiary（靛蓝，用于 eSIM 等强调） ========= -->
+    <color name="m3_tertiary">#565D7E</color>
+    <color name="m3_on_tertiary">#FFFFFF</color>
+    <color name="m3_tertiary_container">#DDE1F9</color>
+    <color name="m3_on_tertiary_container">#131B37</color>
 
-    <color name="nav_unselected">#8394A8</color>
-    <color name="nav_selected">#0891B2</color>
-    <!-- 悬空导航 Dock：液态玻璃 -->
-    <color name="nav_glass">#F0FFFFFF</color>
-    <color name="nav_glass_stroke">#40FFFFFF</color>
-    <color name="nav_indicator">#1F0891B2</color>
-    <!-- 悬空 Dock 渐变玻璃（顶部受光 / 底部略暗） -->
-    <color name="nav_glass_top">#F5FFFFFF</color>
-    <color name="nav_glass_bottom">#E8F1F5FB</color>
+    <!-- ================= M3 Error ================= -->
+    <color name="m3_error">#BA1A1A</color>
+    <color name="m3_on_error">#FFFFFF</color>
+    <color name="m3_error_container">#FFDAD6</color>
+    <color name="m3_on_error_container">#410002</color>
+
+    <!-- ================= M3 Surface（中性带极淡青调） ================= -->
+    <color name="m3_surface">#FAFCFD</color>
+    <color name="m3_on_surface">#191C1D</color>
+    <color name="m3_surface_variant">#DBE4E7</color>
+    <color name="m3_on_surface_variant">#3F484A</color>
+
+    <!-- M3 2023 新增的分层 surface token（卡片/抽屉/底部栏用） -->
+    <color name="m3_surface_dim">#D8DBDC</color>
+    <color name="m3_surface_bright">#FAFCFD</color>
+    <color name="m3_surface_container_lowest">#FFFFFF</color>
+    <color name="m3_surface_container_low">#F2F5F6</color>
+    <color name="m3_surface_container">#ECEEF0</color>
+    <color name="m3_surface_container_high">#E6E9EA</color>
+    <color name="m3_surface_container_highest">#E0E3E4</color>
+
+    <!-- 反色 Surface（Snackbar 等反色元素） -->
+    <color name="m3_inverse_surface">#2D3132</color>
+    <color name="m3_inverse_on_surface">#EFF1F2</color>
+
+    <!-- ================= M3 Outline ================= -->
+    <color name="m3_outline">#6F797B</color>
+    <color name="m3_outline_variant">#BFC8CA</color>
+
+    <!-- ================= 业务状态色（非 M3 系统角色） ================= -->
+    <!-- 在线 / 成功 -->
+    <color name="color_success">#146C2E</color>
+    <color name="color_success_container">#C4F0C7</color>
+    <color name="color_on_success_container">#00210B</color>
+    <!-- 警告（离线 / 无信号） -->
+    <color name="color_warning">#7A5900</color>
+    <color name="color_warning_container">#FFDF9C</color>
+    <color name="color_on_warning_container">#261A00</color>
+
+    <!-- 通知栏强调色（通知不进 Activity，无法用主题属性解析） -->
+    <color name="notify_accent">#00687A</color>
+
+    <!-- ================================================================
+         以下为「旧布局兼容桥接」。
+         阶段 1~7 里旧布局仍在被引用，先映射到新语义角色；
+         全部界面迁移完成后在最后一个提交里统一删除。
+         ================================================================ -->
+    <color name="bg_0">@color/m3_surface</color>
+    <color name="bg_1">@color/m3_surface_container</color>
+    <color name="surface">@color/m3_surface_container_low</color>
+    <color name="surface_2">@color/m3_surface_container_high</color>
+    <color name="line">@color/m3_outline_variant</color>
+    <color name="line_soft">@color/m3_outline_variant</color>
+    <color name="text_0">@color/m3_on_surface</color>
+    <color name="text_1">@color/m3_on_surface_variant</color>
+    <color name="text_2">@color/m3_outline</color>
+    <color name="brand">@color/m3_primary</color>
+    <color name="brand_2">@color/m3_tertiary</color>
+    <color name="ok">@color/color_success</color>
+    <color name="warn">@color/color_warning</color>
+    <color name="danger">@color/m3_error</color>
+    <color name="code_bg">@color/m3_primary_container</color>
+    <color name="code_line">@color/m3_primary</color>
+    <color name="code_text">@color/m3_on_primary_container</color>
+    <color name="nav_unselected">@color/m3_on_surface_variant</color>
+    <color name="nav_selected">@color/m3_primary</color>
+    <color name="nav_glass">@color/m3_surface_container</color>
+    <color name="nav_glass_stroke">@color/m3_outline_variant</color>
+    <color name="nav_indicator">@color/m3_secondary_container</color>
+    <color name="nav_glass_top">@color/m3_surface_container</color>
+    <color name="nav_glass_bottom">@color/m3_surface_container_high</color>
+
 </resources>

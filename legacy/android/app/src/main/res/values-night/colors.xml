@@ -1,37 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  SMSATBOX · Material Design 3 语义配色（深色）
+
+  与 values/colors.xml 的**角色名一一对应**，只换色值：
+    · 浅色主题按 tone 40 / 90 / 10 取色
+    · 深色主题按 tone 80 / 30 / 90 取色（M3 规范）
+  两套文件的资源名完全相同，系统按 UI_MODE_NIGHT 自动选择，
+  配合 AppCompatDelegate 的「跟随系统 / 深色 / 浅色」三档切换。
+-->
 <resources>
-    <!--
-      深色主题（系统夜间模式下自动选用）
-      与 values/colors.xml 一一对应，只是配色不同。
-    -->
-    <color name="bg_0">#070B14</color>
-    <color name="bg_1">#0B111D</color>
-    <color name="surface">#0D1626</color>
-    <color name="surface_2">#131E2E</color>
-    <color name="line">#1E2B40</color>
-    <color name="line_soft">#172235</color>
 
-    <color name="text_0">#E8F0FF</color>
-    <color name="text_1">#9FB0C9</color>
-    <color name="text_2">#64748B</color>
+    <!-- ================= M3 Primary（深色下提亮） ================= -->
+    <color name="m3_primary">#56D5F0</color>
+    <color name="m3_on_primary">#00363F</color>
+    <color name="m3_primary_container">#004E5B</color>
+    <color name="m3_on_primary_container">#A9EDFF</color>
+    <color name="m3_inverse_primary">#00687A</color>
 
-    <color name="brand">#22D3EE</color>
-    <color name="brand_2">#6366F1</color>
-    <color name="ok">#34D399</color>
-    <color name="warn">#FBBF24</color>
-    <color name="danger">#F87171</color>
+    <!-- ================= M3 Secondary ================= -->
+    <color name="m3_secondary">#B2CBD1</color>
+    <color name="m3_on_secondary">#1D3439</color>
+    <color name="m3_secondary_container">#334B50</color>
+    <color name="m3_on_secondary_container">#CEE7EE</color>
 
-    <color name="code_bg">#07222C</color>
-    <color name="code_line">#16808F</color>
-    <color name="code_text">#7FF0FF</color>
+    <!-- ================= M3 Tertiary ================= -->
+    <color name="m3_tertiary">#BEC5EA</color>
+    <color name="m3_on_tertiary">#282F4C</color>
+    <color name="m3_tertiary_container">#3F4664</color>
+    <color name="m3_on_tertiary_container">#DDE1F9</color>
 
-    <color name="nav_unselected">#64748B</color>
-    <color name="nav_selected">#22D3EE</color>
-    <!-- 悬空导航 Dock：液态玻璃 -->
-    <color name="nav_glass">#F01A2438</color>
-    <color name="nav_glass_stroke">#1FFFFFFF</color>
-    <color name="nav_indicator">#2E22D3EE</color>
-    <!-- 悬空 Dock 渐变玻璃（顶部受光 / 底部略暗） -->
-    <color name="nav_glass_top">#F51E2A3E</color>
-    <color name="nav_glass_bottom">#E81A2438</color>
+    <!-- ================= M3 Error ================= -->
+    <color name="m3_error">#FFB4AB</color>
+    <color name="m3_on_error">#690005</color>
+    <color name="m3_error_container">#93000A</color>
+    <color name="m3_on_error_container">#FFDAD6</color>
+
+    <!-- ================= M3 Surface ================= -->
+    <color name="m3_surface">#101415</color>
+    <color name="m3_on_surface">#E0E3E4</color>
+    <color name="m3_surface_variant">#3F484A</color>
+    <color name="m3_on_surface_variant">#BFC8CA</color>
+
+    <color name="m3_surface_dim">#101415</color>
+    <color name="m3_surface_bright">#363A3B</color>
+    <color name="m3_surface_container_lowest">#0B0F10</color>
+    <color name="m3_surface_container_low">#191C1D</color>
+    <color name="m3_surface_container">#1D2021</color>
+    <color name="m3_surface_container_high">#272A2B</color>
+    <color name="m3_surface_container_highest">#323536</color>
+
+    <color name="m3_inverse_surface">#E0E3E4</color>
+    <color name="m3_inverse_on_surface">#2D3132</color>
+
+    <!-- ================= M3 Outline ================= -->
+    <color name="m3_outline">#899295</color>
+    <color name="m3_outline_variant">#3F484A</color>
+
+    <!-- ================= 业务状态色 ================= -->
+    <color name="color_success">#7BD88A</color>
+    <color name="color_success_container">#00531B</color>
+    <color name="color_on_success_container">#C4F0C7</color>
+    <color name="color_warning">#F0BF4C</color>
+    <color name="color_warning_container">#5C4300</color>
+    <color name="color_on_warning_container">#FFDF9C</color>
+
+    <color name="notify_accent">#56D5F0</color>
+
+    <!-- 「旧布局兼容桥接」在 values/colors.xml 里已定义为 @color 引用，
+         颜色本身会随本文件的角色值自动变深，这里无需重复声明。 -->
+
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SMSATBOX · 底部导航项颜色
+
+  M3 规范：未选中用 onSurfaceVariant，选中用 onSecondaryContainer
+  （因为选中指示器是 secondaryContainer 色的药丸，图标文字要压在上面）。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/colorOnSecondaryContainer" android:state_checked="true" />
+    <item android:color="?attr/colorOnSurfaceVariant" />
+</selector>

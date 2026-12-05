@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SMSATBOX · Material Design 3 主题（深色覆盖部分）
+
+  说明：
+    parent 依旧是 Theme.SMSATBOX（它继承 Theme.Material3.DayNight.NoActionBar），
+    颜色角色全部由 values-night/colors.xml 提供，这里只覆盖
+    「必须随深浅色改变、且不是颜色资源」的属性。
+-->
+<resources>
+
+    <!--
+      深色主题：parent 与浅色一致，仍是 Material3 的 DayNight 基线，
+      颜色角色全部改由 values-night/colors.xml 提供，
+      这里只覆盖「必须随深浅色改变、且不是颜色资源」的属性。
+    -->
+    <style name="Theme.SMSATBOX" parent="Theme.Material3.DayNight.NoActionBar">
+
+        <!-- 系统栏：深色背景下状态栏/导航栏图标改为浅色 -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <item name="android:windowBackground">@color/m3_surface</item>
+
+        <!-- 深色下开启动态配色时，用 Dark 版覆盖层 -->
+        <item name="dynamicColorThemeOverlay">@style/ThemeOverlay.Material3.DynamicColors.Dark</item>
+
+    </style>
+
+</resources>

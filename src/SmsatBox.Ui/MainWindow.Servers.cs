@@ -6,6 +6,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using SmsatBox.Core.Server;
+using SmsatBox.Ui.Controls;
+using SmsatBox.Ui.Theme;
 
 namespace SmsatBox.Ui;
 
@@ -35,8 +37,13 @@ public sealed partial class MainWindow
 
         ServerEmptyHint.Visibility = Visibility.Collapsed;
 
+        var index = 0;
         foreach (var cfg in configs)
-            ServerList.Children.Add(BuildServerCard(cfg));
+        {
+            var card = BuildServerCard(cfg);
+            ServerList.Children.Add(card);
+            MotionHelper.StaggerIn(card, index++);
+        }
 
         RefreshServerSummary();
     }
@@ -62,11 +69,14 @@ public sealed partial class MainWindow
 
         var state = connector?.State ?? ServerState.Disconnected;
 
+        // 次级表面：比外层卡片深一档
         var card = new Border
         {
-            Background = (Brush)FindResource("InputBrush"),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 11, 14, 11),
+            Background = Fluent.Brush("LayerAltBrush"),
+            BorderBrush = Fluent.Brush("StrokeBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(14, 12, 14, 12),
             Margin = new Thickness(0, 0, 0, 8)
         };
 
@@ -76,7 +86,7 @@ public sealed partial class MainWindow
 
         var left = new StackPanel();
 
-        // 标题行：名字 + 类型 + 状态点
+        // 标题行：状态点 + 名字 + 类型 + 停用标记
         var title = new StackPanel { Orientation = Orientation.Horizontal };
 
         var dot = new System.Windows.Shapes.Ellipse
@@ -85,47 +95,29 @@ public sealed partial class MainWindow
             Height = 8,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0),
-            Fill = (Brush)FindResource(state switch
+            Fill = Fluent.Brush(state switch
             {
                 ServerState.Connected => "OkBrush",
                 ServerState.Error => "ErrBrush",
                 ServerState.Connecting => "WarnBrush",
-                _ => "TextDimBrush"
+                _ => "TextTertiaryBrush"
             })
         };
         title.Children.Add(dot);
 
-        title.Children.Add(new TextBlock
-        {
-            Text = string.IsNullOrWhiteSpace(cfg.Name) ? KindName(cfg.Kind) : cfg.Name,
-            FontSize = 13.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("TextBrush"),
-            VerticalAlignment = VerticalAlignment.Center
-        });
+        title.Children.Add(Fluent.Text(
+            string.IsNullOrWhiteSpace(cfg.Name) ? KindName(cfg.Kind) : cfg.Name,
+            14, bold: true));
 
-        title.Children.Add(new Border
-        {
-            Background = (Brush)FindResource("BorderBrush2"),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(6, 1, 6, 1),
-            Margin = new Thickness(8, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock
-            {
-                Text = KindName(cfg.Kind),
-                FontSize = 10,
-                Foreground = (Brush)FindResource("TextDimBrush")
-            }
-        });
+        title.Children.Add(Fluent.NeutralChip(KindName(cfg.Kind)));
 
         if (!cfg.Enabled)
         {
             title.Children.Add(new TextBlock
             {
                 Text = "已停用",
-                FontSize = 10.5,
-                Foreground = (Brush)FindResource("TextDimBrush"),
+                FontSize = 11,
+                Foreground = Fluent.Brush("TextTertiaryBrush"),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -133,7 +125,7 @@ public sealed partial class MainWindow
 
         left.Children.Add(title);
 
-        // 地址/详情
+        // 地址 / 详情
         var detail = cfg.Kind switch
         {
             ServerKind.SelfHosted => cfg.Url,
@@ -147,9 +139,9 @@ public sealed partial class MainWindow
             left.Children.Add(new TextBlock
             {
                 Text = detail,
-                FontSize = 11.5,
-                Margin = new Thickness(16, 3, 0, 0),
-                Foreground = (Brush)FindResource("TextDimBrush"),
+                FontSize = 12,
+                Margin = new Thickness(16, 4, 0, 0),
+                Foreground = Fluent.Brush("TextSecondaryBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
         }
@@ -167,8 +159,8 @@ public sealed partial class MainWindow
                 Text = stats,
                 FontSize = 11,
                 Margin = new Thickness(16, 3, 0, 0),
-                Foreground = (Brush)FindResource(
-                    connector?.LastError is null ? "TextDimBrush" : "ErrBrush"),
+                Foreground = Fluent.Brush(connector?.LastError is null
+                    ? "TextTertiaryBrush" : "ErrBrush"),
                 TextWrapping = TextWrapping.Wrap
             });
         }
@@ -198,28 +190,7 @@ public sealed partial class MainWindow
     }
 
     private Border MakeSmallButton(string text, Action onClick, double leftMargin = 0, bool isDanger = false)
-    {
-        var brushKey = isDanger ? "ErrBrush" : "TextDimBrush";
-        var brush = (Brush)FindResource(brushKey);
-
-        var btn = new Border
-        {
-            Background = (Brush)FindResource("CardBrush"),
-            CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(10, 5, 10, 5),
-            Margin = new Thickness(leftMargin, 0, 0, 0),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            Child = new TextBlock
-            {
-                Text = text,
-                FontSize = 11.5,
-                Foreground = brush
-            }
-        };
-
-        btn.MouseLeftButtonUp += (_, _) => onClick();
-        return btn;
-    }
+        => Fluent.SmallButton(text, onClick, isDanger, leftMargin);
 
     private static string KindName(ServerKind kind) => kind switch
     {

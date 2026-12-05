@@ -1,0 +1,416 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SMSATBOX · Material Design 3 组件样式
+
+  这里只放「组件级样式」，主题（颜色映射、shape/type 全局 token）在 themes.xml。
+
+  ── 层级设计（M3 强调度）────────────────────────────────────────────────
+  Filled     高强调，主操作（登录、保存）
+  Tonal      中强调，次要操作（编辑、切换）
+  Outlined   低强调，并列操作（复制、取消）
+  Text       最低强调，文本型操作（标为已读）
+
+  ── 圆角（按项目要求）───────────────────────────────────────────────────
+  小按钮 8dp / 卡片 16dp / 对话框 28dp
+-->
+<resources>
+
+    <!-- ================================================================
+         形状（Shape）—— M3 形状刻度
+         ================================================================ -->
+
+    <!-- 小按钮 / Chip：8dp -->
+    <style name="ShapeAppearance.SMSATBox.Small" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/corner_small</item>
+    </style>
+
+    <!-- 通用中等容器（统计块、输入框）：12dp -->
+    <style name="ShapeAppearance.SMSATBox.Medium" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/corner_medium</item>
+    </style>
+
+    <!-- 卡片：16dp -->
+    <style name="ShapeAppearance.SMSATBox.Card" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/card_corner_radius</item>
+    </style>
+
+    <!-- 对话框 / 大容器：28dp -->
+    <style name="ShapeAppearance.SMSATBox.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/corner_extra_large</item>
+    </style>
+
+    <!-- ================================================================
+         字体排印（Type Scale）
+         ────────────────────────────────────────────────────────────────
+         直接继承 M3 的 TextAppearance.Material3.*（Display / Headline /
+         Title / Body / Label × Large/Medium/Small），只覆盖颜色为语义色。
+         字号/字重/行高全部来自 M3 规范，不自己编数字。
+         ================================================================ -->
+
+    <!-- 页面大标题：HeadlineSmall（M3 规范 24sp / 400 / 行高 32sp） -->
+    <style name="TextAppearance.SMSATBox.Headline" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- 区块标题：TitleMedium -->
+    <style name="TextAppearance.SMSATBox.SectionTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- 列表主文字：TitleMedium 强调 -->
+    <style name="TextAppearance.SMSATBox.ItemTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- 正文：BodyMedium -->
+    <style name="TextAppearance.SMSATBox.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- 辅助说明：BodySmall -->
+    <style name="TextAppearance.SMSATBox.Caption" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- 标签：LabelMedium（Chip / 角标） -->
+    <style name="TextAppearance.SMSATBox.Label" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- 等宽数字（验证码、IMEI / ICCID 一类） -->
+    <style name="TextAppearance.SMSATBox.Code" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textColor">?attr/colorOnCodeContainer</item>
+    </style>
+
+    <!-- ================================================================
+         卡片（MaterialCardView）
+         圆角 16dp + elevation，符合任务要求的「圆角 16dp，有 elevation」
+         ================================================================ -->
+
+    <!-- 默认卡片：提亮表面 + 轻微投影 -->
+    <style name="Widget.SMSATBox.Card" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardElevation">@dimen/card_elevation</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Card</item>
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
+        <item name="android:layout_marginBottom">@dimen/card_gap</item>
+    </style>
+
+    <!-- 强调卡片：用容器色区分（如未读消息） -->
+    <style name="Widget.SMSATBox.Card.Accent" parent="Widget.SMSATBox.Card">
+        <item name="cardBackgroundColor">?attr/colorPrimaryContainer</item>
+    </style>
+
+    <!-- 描边卡片：低强调区块（连接信息、关于） -->
+    <style name="Widget.SMSATBox.Card.Outlined" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Card</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="strokeWidth">@dimen/card_stroke_width</item>
+        <item name="cardElevation">0dp</item>
+        <item name="cardBackgroundColor">?attr/colorSurface</item>
+        <item name="android:layout_marginBottom">@dimen/card_gap</item>
+    </style>
+
+    <!-- ================================================================
+         按钮（MaterialButton）—— filled / tonal / outlined / text 四级
+         全部 8dp 圆角（任务要求「小按钮 8dp」）
+         ================================================================ -->
+
+    <!-- filled：主操作 -->
+    <style name="Widget.SMSATBox.Button" parent="Widget.Material3.Button">
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Small</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+
+    <!-- tonal：次要操作 -->
+    <style name="Widget.SMSATBox.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Small</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+
+    <!-- outlined：并列操作 -->
+    <style name="Widget.SMSATBox.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Small</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+
+    <!-- text：最低强调 -->
+    <style name="Widget.SMSATBox.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Small</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+
+    <!-- 行内小按钮：消息卡片里的「复制 / 标为已读」 -->
+    <style name="Widget.SMSATBox.Button.Inline" parent="Widget.Material3.Button.TextButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Small</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingLeft">@dimen/space_3</item>
+        <item name="android:paddingRight">@dimen/space_3</item>
+        <item name="android:textAppearance">?attr/textAppearanceLabelLarge</item>
+    </style>
+
+    <!-- 危险操作（退出登录） -->
+    <style name="Widget.SMSATBox.Button.Danger" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Small</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textColor">?attr/colorError</item>
+        <item name="strokeColor">?attr/colorError</item>
+    </style>
+
+    <!-- ================================================================
+         文本输入（TextInputLayout，outlined + 浮动标签）
+         ================================================================ -->
+
+    <style name="Widget.SMSATBox.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">@dimen/corner_small</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/corner_small</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/corner_small</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/corner_small</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="hintEnabled">true</item>
+        <item name="android:layout_marginBottom">@dimen/space_4</item>
+    </style>
+
+    <!-- ================================================================
+         底部导航（NavigationBar / NavigationBarView）
+         ================================================================ -->
+
+    <!-- 选中项指示器：药丸形，用 secondaryContainer -->
+    <style name="Widget.SMSATBox.NavBar.ActiveIndicator"
+        parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">?attr/colorSecondaryContainer</item>
+        <item name="android:width">64dp</item>
+        <item name="android:height">32dp</item>
+    </style>
+
+    <!-- 导航栏本体 -->
+    <style name="Widget.SMSATBox.NavBar" parent="Widget.Material3.BottomNavigationView">
+        <item name="itemActiveIndicatorStyle">@style/Widget.SMSATBox.NavBar.ActiveIndicator</item>
+        <item name="android:background">?attr/colorSurfaceContainer</item>
+        <item name="itemIconTint">@color/smsatbox_nav_item_color</item>
+        <item name="itemTextColor">@color/smsatbox_nav_item_color</item>
+        <item name="itemIconSize">24dp</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <item name="elevation">0dp</item>
+    </style>
+
+    <!-- ================================================================
+         顶部应用栏（TopAppBar —— 大标题样式）
+         ================================================================ -->
+
+    <style name="Widget.SMSATBox.Toolbar" parent="Widget.Material3.Toolbar">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="titleTextAppearance">@style/TextAppearance.SMSATBox.Headline</item>
+        <item name="titleTextColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- 折叠后的小标题字型 -->
+    <style name="TextAppearance.SMSATBox.CollapsedTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- 大标题：折叠前 24sp，折叠后 22sp 的 Material 3 Large top app bar 观感 -->
+    <style name="Widget.SMSATBox.CollapsingToolbar" parent="Widget.Material3.CollapsingToolbar.Large">
+        <item name="expandedTitleTextAppearance">@style/TextAppearance.SMSATBox.Headline</item>
+        <item name="collapsedTitleTextAppearance">@style/TextAppearance.SMSATBox.CollapsedTitle</item>
+        <item name="android:background">@android:color/transparent</item>
+    </style>
+
+    <!-- ================================================================
+         Chip（筛选）
+         ================================================================ -->
+
+    <style name="Widget.SMSATBox.Chip.Filter" parent="Widget.Material3.Chip.Filter">
+        <item name="android:layout_marginEnd">@dimen/space_2</item>
+    </style>
+
+    <style name="Widget.SMSATBox.ChipGroup" parent="Widget.Material3.ChipGroup">
+        <item name="chipSpacingHorizontal">@dimen/space_2</item>
+        <item name="chipSpacingVertical">@dimen/space_2</item>
+        <item name="singleSelection">true</item>
+        <item name="selectionRequired">true</item>
+    </style>
+
+    <!-- ================================================================
+         Snackbar（提示）
+         ================================================================ -->
+
+    <style name="Widget.SMSATBox.Snackbar" parent="Widget.Material3.Snackbar">
+        <item name="shapeAppearance">@style/ShapeAppearance.SMSATBox.Small</item>
+        <item name="backgroundTint">?attr/colorSurfaceInverse</item>
+    </style>
+
+    <style name="Widget.SMSATBox.Snackbar.TextView" parent="Widget.Material3.Snackbar.TextView">
+        <item name="android:textColor">?attr/colorOnSurfaceInverse</item>
+    </style>
+
+    <!-- Snackbar 内按钮：反色底上要用 colorPrimaryInverse 才够对比 -->
+    <style name="Widget.SMSATBox.Snackbar.Action" parent="Widget.Material3.Button.TextButton.Snackbar">
+        <item name="android:textColor">?attr/colorPrimaryInverse</item>
+    </style>
+
+    <!-- ================================================================
+         Switch（Material3 开关）
+         ================================================================ -->
+
+    <style name="Widget.SMSATBox.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+
+    <!-- ================================================================
+         设置页列表行（M3 list item）
+         双行高度 72dp，单行 56dp；整行可点击，水波纹限制在卡片圆角内
+         ================================================================ -->
+
+    <!-- 单行：56dp -->
+    <style name="Widget.SMSATBox.ListRow" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/list_item_height_single</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">@dimen/list_item_height_single</item>
+        <item name="android:paddingStart">@dimen/list_item_horizontal_padding</item>
+        <item name="android:paddingEnd">@dimen/list_item_horizontal_padding</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 双行：72dp -->
+    <style name="Widget.SMSATBox.ListRow.TwoLine">
+        <item name="android:layout_height">@dimen/list_item_height_two_line</item>
+        <item name="android:minHeight">@dimen/list_item_height_two_line</item>
+    </style>
+
+    <!-- 不可点击的纯展示行（连接信息） -->
+    <style name="Widget.SMSATBox.ListRow.Static">
+        <item name="android:background">@null</item>
+        <item name="android:clickable">false</item>
+        <item name="android:focusable">false</item>
+    </style>
+
+    <!-- 行内图标容器（40dp 圆形底） -->
+    <style name="Widget.SMSATBox.ListIcon">
+        <item name="android:layout_width">@dimen/list_icon_container</item>
+        <item name="android:layout_height">@dimen/list_icon_container</item>
+        <item name="android:layout_marginEnd">@dimen/space_4</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:background">@drawable/bg_icon_circle</item>
+        <item name="tint">?attr/colorOnSecondaryContainer</item>
+    </style>
+
+    <!-- ================================================================
+         统计数字块（消息总览 4 格）
+         用色调容器区分，不再用描边小方块
+         ================================================================ -->
+    <style name="Widget.SMSATBox.StatCell" parent="Widget.SMSATBox.Card.Outlined">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">@dimen/space_2</item>
+        <item name="android:layout_marginBottom">0dp</item>
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="cardElevation">0dp</item>
+    </style>
+
+    <!-- ================================================================
+         空状态
+         ================================================================ -->
+    <style name="Widget.SMSATBox.EmptyState" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">@dimen/space_8</item>
+        <item name="android:paddingEnd">@dimen/space_8</item>
+        <item name="android:textAppearance">@style/TextAppearance.SMSATBox.Body</item>
+        <item name="android:lineSpacingExtra">@dimen/space_1</item>
+    </style>
+
+    <!-- ================================================================
+         兼容桥接（阶段 1 保留旧样式名，界面迁移完成后删除）
+         ================================================================ -->
+
+    <style name="Text_Title">
+        <item name="android:textSize">19sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_0</item>
+    </style>
+
+    <style name="Text_Body">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/text_1</item>
+    </style>
+
+    <style name="Text_Caption">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/text_2</item>
+    </style>
+
+    <style name="Card_Surface">
+        <item name="cardBackgroundColor">@color/surface</item>
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/line</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Button_Primary" parent="Widget.SMSATBox.Button" />
+
+    <style name="Button_Ghost" parent="Widget.SMSATBox.Button.Text" />
+
+    <style name="StatCell">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">9dp</item>
+        <item name="android:paddingBottom">9dp</item>
+        <item name="android:layout_marginStart">3dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
+    </style>
+
+    <style name="StatLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/text_2</item>
+    </style>
+
+    <style name="StatValue">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_0</item>
+        <item name="android:layout_marginTop">2dp</item>
+    </style>
+
+    <style name="NavActiveIndicator" parent="Widget.SMSATBox.NavBar.ActiveIndicator" />
+
+</resources>

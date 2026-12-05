@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SMSATBOX · 尺寸规范（8dp 栅格）
+
+  约定：
+    · 所有间距都是 4dp 的整数倍（8dp 栅格，半格 4dp 用于紧凑处）
+    · 卡片内边距 16dp
+    · 列表项最小高度：单行 56dp、双行 72dp、三行 88dp
+    · 图标触摸区 ≥ 48dp（M3 无障碍要求）
+-->
+<resources>
+
+    <!-- ================= 栅格间距 ================= -->
+    <dimen name="space_1">4dp</dimen>
+    <dimen name="space_2">8dp</dimen>
+    <dimen name="space_3">12dp</dimen>
+    <dimen name="space_4">16dp</dimen>
+    <dimen name="space_5">20dp</dimen>
+    <dimen name="space_6">24dp</dimen>
+    <dimen name="space_8">32dp</dimen>
+    <dimen name="space_10">40dp</dimen>
+    <dimen name="space_12">48dp</dimen>
+
+    <!-- 页面级左右边距（内容区统一 16dp，比旧版的 14dp 更贴 8dp 栅格） -->
+    <dimen name="screen_margin">16dp</dimen>
+
+    <!-- ================= 卡片 ================= -->
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="card_padding_compact">12dp</dimen>
+    <dimen name="card_corner_radius">16dp</dimen>
+    <dimen name="card_elevation">1dp</dimen>
+    <dimen name="card_elevation_raised">3dp</dimen>
+    <dimen name="card_stroke_width">1dp</dimen>
+    <dimen name="card_gap">8dp</dimen>
+
+    <!-- ================= 列表 ================= -->
+    <dimen name="list_item_height_single">56dp</dimen>
+    <dimen name="list_item_height_two_line">72dp</dimen>
+    <dimen name="list_item_height_three_line">88dp</dimen>
+    <dimen name="list_item_horizontal_padding">16dp</dimen>
+    <dimen name="list_content_bottom_padding">96dp</dimen>
+    <dimen name="list_icon_size">24dp</dimen>
+    <dimen name="list_icon_container">40dp</dimen>
+
+    <!-- ================= 控件尺寸 ================= -->
+    <dimen name="button_height">48dp</dimen>
+    <dimen name="button_corner_radius">20dp</dimen>
+    <dimen name="input_min_height">56dp</dimen>
+    <dimen name="icon_touch_target">48dp</dimen>
+    <dimen name="icon_small">16dp</dimen>
+    <dimen name="icon_medium">20dp</dimen>
+
+    <!-- ================= 组件圆角（M3 shape scale） ================= -->
+    <dimen name="corner_extra_small">4dp</dimen>
+    <dimen name="corner_small">8dp</dimen>
+    <dimen name="corner_medium">12dp</dimen>
+    <dimen name="corner_large">16dp</dimen>
+    <dimen name="corner_extra_large">28dp</dimen>
+
+    <!-- FAB 与底部导航的避让间距 -->
+    <dimen name="fab_margin">16dp</dimen>
+    <dimen name="nav_bar_height">80dp</dimen>
+
+    <!-- 登录页 Logo -->
+    <dimen name="login_logo_size">64dp</dimen>
+    <dimen name="login_max_width">420dp</dimen>
+
+    <!-- ================= 间距：状态点 ================= -->
+    <dimen name="status_dot_size">10dp</dimen>
+    <dimen name="status_dot_margin">8dp</dimen>
+
+    <!-- 统计数字块 -->
+    <dimen name="stat_cell_padding">12dp</dimen>
+    <dimen name="stat_cell_corner">12dp</dimen>
+
+    <!-- 验证码块 -->
+    <dimen name="code_chip_padding_h">12dp</dimen>
+    <dimen name="code_chip_padding_v">8dp</dimen>
+    <dimen name="code_chip_corner">8dp</dimen>
+
+</resources>

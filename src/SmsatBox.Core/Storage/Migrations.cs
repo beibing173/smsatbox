@@ -117,62 +117,84 @@ public static class Migrations
     /// 对全新数据库：创建所有初始表。
     /// 对已经很老的数据库（user_version=0 且表已存在）：
     /// 用 IF NOT EXISTS 不会有副作用。
+    ///
+    /// ⚠ 这里的列必须与 MessageStore.Insert 的 INSERT 语句完全对应。
+    ///   之前漏了 concat_ref / raw，导致任何真实插入都报 no such column。
     /// </summary>
     private static void V1_Baseline(SqliteConnection conn, SqliteTransaction tx)
     {
         Exec(conn, tx, """
             CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                kind INTEGER NOT NULL DEFAULT 0,
-                number TEXT NOT NULL DEFAULT '',
-                contact_name TEXT NULL,
-                carrier_brand TEXT NULL,
-                content TEXT NOT NULL DEFAULT '',
-                code TEXT NULL,
-                call_outcome TEXT NULL,
-                ring_seconds REAL NULL,
-                occurred_at TEXT NOT NULL,
-                is_read INTEGER NOT NULL DEFAULT 0,
-                dedup_key TEXT NULL
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind             INTEGER NOT NULL DEFAULT 0,
+                number           TEXT    NOT NULL DEFAULT '',
+                contact_name     TEXT    NULL,
+                carrier          TEXT    NULL,
+                content          TEXT    NOT NULL DEFAULT '',
+                code             TEXT    NULL,
+                call_outcome     TEXT    NULL,
+                ring_seconds     REAL    NULL,
+                occurred_at      TEXT    NOT NULL,
+                is_read          INTEGER NOT NULL DEFAULT 0,
+                dedup_key        TEXT    NULL,
+                concat_ref       INTEGER NULL,
+                raw              TEXT    NULL,
+                slot_id          INTEGER NOT NULL DEFAULT 0,
+                send_status      INTEGER NOT NULL DEFAULT 0,
+                retry_count      INTEGER NOT NULL DEFAULT 0,
+                last_error       TEXT    NULL,
+                attachments_json TEXT    NULL,
+                has_rich_media   INTEGER NOT NULL DEFAULT 0
             );
             """);
 
         Exec(conn, tx, """
             CREATE TABLE IF NOT EXISTS contacts (
-                number TEXT PRIMARY KEY,
-                name TEXT NOT NULL DEFAULT '',
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                name       TEXT NOT NULL DEFAULT '',
+                number     TEXT NOT NULL,
+                grp        TEXT NULL,
+                created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
             """);
 
         Exec(conn, tx, """
             CREATE TABLE IF NOT EXISTS at_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                at TEXT NOT NULL,
-                occurred_at TEXT NOT NULL
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                at        TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                ts        TEXT NOT NULL
             );
             """);
 
         Exec(conn, tx, "CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_dedup ON messages(dedup_key) WHERE dedup_key IS NOT NULL;");
         Exec(conn, tx, "CREATE INDEX IF NOT EXISTS idx_messages_time ON messages(occurred_at DESC);");
-        Exec(conn, tx, "CREATE INDEX IF NOT EXISTS idx_messages_kind ON messages(kind);");
+        Exec(conn, tx, "CREATE INDEX IF NOT EXISTS idx_messages_kind ON messages(kind, occurred_at DESC);");
+        Exec(conn, tx, "CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_number ON contacts(number);");
     }
 
     /// <summary>
-    /// v2：加多卡槽支持。
+    /// v2：补上 v1 遗漏的列（对已经建过表的老库）。
     ///
-    /// slot_id 默认 0 —— 单卡设备的全部历史数据都归到卡槽 0。
-    /// 这样老数据不需要任何转换，新字段直接可用。
+    /// v1 初版漏了 concat_ref 和 raw，导致真实插入失败。
+    /// 对全新库 v1 已经建全了，这里用 AddColumnIfMissing 幂等处理，
+    /// 对已有库则是补列。
     /// </summary>
     private static void V2_AddSlotId(SqliteConnection conn, SqliteTransaction tx)
     {
+        // 老库补列（新库已存在，AddColumnIfMissing 会跳过）
+        AddColumnIfMissing(conn, tx, "messages", "concat_ref", "INTEGER NULL");
+        AddColumnIfMissing(conn, tx, "messages", "raw", "TEXT NULL");
+
+        // 多卡槽
         AddColumnIfMissing(conn, tx, "messages", "slot_id", "INTEGER NOT NULL DEFAULT 0");
 
         Exec(conn, tx, "CREATE INDEX IF NOT EXISTS idx_messages_slot ON messages(slot_id);");
     }
 
     /// <summary>
-    /// v3：加消息发送状态机。
+    /// v3：加消息发送状态机与 MMS 字段。
     ///
     /// send_status:  0=不是外发消息  1=排队  2=发送中  3=成功  4=失败  5=已送达
     /// retry_count:  重试次数，用于失败重试
@@ -183,6 +205,8 @@ public static class Migrations
         AddColumnIfMissing(conn, tx, "messages", "send_status", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(conn, tx, "messages", "retry_count", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(conn, tx, "messages", "last_error", "TEXT NULL");
+        AddColumnIfMissing(conn, tx, "messages", "attachments_json", "TEXT NULL");
+        AddColumnIfMissing(conn, tx, "messages", "has_rich_media", "INTEGER NOT NULL DEFAULT 0");
     }
 
     // ------------------------------------------------------------------ 工具
