@@ -1,4 +1,4 @@
-"""SMSATBOX Server 入口。
+﻿"""SMSATBOX Server 入口。
 
 启动： uvicorn app.main:app --host 0.0.0.0 --port 8080
 文档： /docs   (OpenAPI)
@@ -6,6 +6,7 @@
 """
 
 from __future__ import annotations
+import os
 
 import logging
 from contextlib import asynccontextmanager
@@ -32,8 +33,10 @@ logger = logging.getLogger("smsatbox")
 async def lifespan(app: FastAPI):
     init_db()
     logger.info("SMSATBOX Server v%s 启动完成 | db=%s", VERSION, settings.db_path)
-    if settings.admin_password == "Admin@123456":
-        logger.warning("检测到默认管理员密码，请尽快通过环境变量 ADMIN_PASSWORD 修改！")
+    # 密码强度校验已在 config.py 里做（生产环境没配或弱密码会直接抛异常）。
+    # 这里只做开发模式的提醒。
+    if os.getenv("SMSATBOX_DEV"):
+        logger.warning("开发模式：使用默认管理员密码，仅限本地调试！")
     yield
     logger.info("SMSATBOX Server 已停止")
 

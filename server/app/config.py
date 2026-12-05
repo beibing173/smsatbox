@@ -1,4 +1,4 @@
-"""运行配置：全部来自环境变量，便于 Docker 部署。"""
+﻿"""运行配置：全部来自环境变量，便于 Docker 部署。"""
 
 from __future__ import annotations
 
@@ -48,7 +48,31 @@ class Settings:
 
         self.token_ttl_minutes = _env_int("TOKEN_TTL_MINUTES", 720)
         self.admin_username = os.getenv("ADMIN_USERNAME", "admin")
-        self.admin_password = os.getenv("ADMIN_PASSWORD", "Admin@123456")
+        # 管理员密码必须显式配置。
+        #
+        # 早期版本这里写了默认值 "Admin@123456"，等于把弱口令公开在仓库里，
+        # 部署时忘了改就完全敞开。
+        #
+        # 现在：
+        #   · 开发环境（SMSATBOX_DEV=1）允许用默认值，方便本地调试
+        #   · 生产环境没配就直接启动失败，逼着用户设强密码
+        dev_mode = _env_bool("SMSATBOX_DEV", False)
+        default_pw = "Admin@123456" if dev_mode else None
+        self.admin_password = os.getenv("ADMIN_PASSWORD") or default_pw
+
+        if not self.admin_password:
+            raise RuntimeError(
+                "缺少 ADMIN_PASSWORD 环境变量。\n"
+                "服务端必须设置管理员密码才能启动，例如：\n"
+                "  docker run -e ADMIN_PASSWORD='你的强密码' ...\n"
+                "本地开发如确实要用默认密码，设置 SMSATBOX_DEV=1\n"
+            )
+
+        if self.admin_password in ("Admin@123456", "admin", "123456", "password"):
+            if not dev_mode:
+                raise RuntimeError(
+                    f"ADMIN_PASSWORD 使用了弱密码 '{self.admin_password}'，请更换。"
+                )
         self.admin_display_name = os.getenv("ADMIN_DISPLAY_NAME", "超级管理员")
 
         self.allow_device_auto_register = _env_bool("ALLOW_DEVICE_AUTO_REGISTER", True)

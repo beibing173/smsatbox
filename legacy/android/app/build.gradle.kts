@@ -1,4 +1,4 @@
-// ============================================================================
+﻿// ============================================================================
 //  SMSATBOX · Android App 模块构建脚本
 //
 //  版本号来源优先级：
@@ -79,7 +79,12 @@ android {
                 // 密钥等同于公开，只能整体废弃换新。
                 val storePw = System.getenv("KEYSTORE_PASSWORD")
                 val keyPw = System.getenv("KEY_PASSWORD")
-                val alias = System.getenv("KEY_ALIAS") ?: "smsatbox"
+                // 别名也不该有默认值 —— 虽然别名不是密码，但硬编码会让密钥轮换时出错。
+                // 缺失就报错，逼着 CI 配置完整。
+                val alias = System.getenv("KEY_ALIAS")
+                    ?: throw GradleException(
+                        "缺少 KEY_ALIAS 环境变量。请设置签名密钥的别名。"
+                    )
 
                 if (storePw.isNullOrBlank() || keyPw.isNullOrBlank()) {
                     throw GradleException(
