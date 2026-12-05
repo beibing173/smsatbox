@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Adaptive Icon（Android 8.0 / API 26+）
-  background 纯色 + foreground 图形，系统按设备形状裁切
+
+  background 纯色 + foreground 图形，系统按设备形状（圆/方/水滴）自动裁切。
+
+  注意：这里没有放 <monochrome> 标签。
+  那是 Android 13 (API 33) 才引入的「主题图标」能力，
+  放在 v26 目录里会让 API 26-32 的设备解析到未知标签，
+  轻则忽略、重则抛 InflateException 导致启动闪退。
+  单色图标只是锦上添花，不值得冒这个风险。
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-    <monochrome android:drawable="@mipmap/ic_launcher_foreground" />
 </adaptive-icon>

@@ -27,6 +27,11 @@ class SmsatApp : Application() {
         super.onCreate()
         instance = this
 
+        // ── 全局崩溃捕获 ──────────────────────────────────────────
+        // 把未捕获异常写到 files 目录，用户可以从「设置 → 导出日志」拿到。
+        // 没有这个的话，闪退只能靠 adb logcat，普通用户根本没法反馈。
+        installCrashHandler()
+
         Prefs.init(this)
 
         // 主题必须在任何 Activity 创建前应用
@@ -48,6 +53,48 @@ class SmsatApp : Application() {
         }
 
         createNotificationChannel()
+    }
+
+    /**
+     * 安装全局未捕获异常处理器。
+     *
+     * 把崩溃堆栈写到 <files>/crash/last-crash.txt，下次启动时可读取。
+     * 同时保留系统默认行为（让 App 正常退出，不要卡死）。
+     */
+    private fun installCrashHandler() {
+        val default = Thread.getDefaultUncaughtExceptionHandler()
+
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                val dir = java.io.File(filesDir, "crash")
+                dir.mkdirs()
+
+                val f = java.io.File(dir, "last-crash.txt")
+                val sb = StringBuilder()
+                sb.appendLine("时间：${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
+                sb.appendLine("线程：${thread.name}")
+                sb.appendLine("版本：${versionLabel()}")
+                sb.appendLine("设备：${Build.MANUFACTURER} ${Build.MODEL}  Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                sb.appendLine()
+                sb.appendLine(error.stackTraceToString())
+
+                f.writeText(sb.toString())
+            } catch (_: Throwable) {
+                // 连写文件都失败就算了，别让处理本身再崩一次
+            }
+
+            // 交回系统默认处理，保持「应用已停止」的正常行为
+            default?.uncaughtException(thread, error)
+        }
+    }
+
+    /** 版本号字符串，写进崩溃日志便于对照。 */
+    private fun versionLabel(): String = try {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION")
+        "${info.versionName} (${info.versionCode})"
+    } catch (_: Throwable) {
+        "unknown"
     }
 
     /** 注册消息通知渠道（Android 8.0+；低版本系统无需渠道，直接跳过） */

@@ -251,66 +251,48 @@ class MainActivity : AppCompatActivity() {
      *     FAB 也跟着上移，不会压在导航栏上
      */
     private fun applyInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                WindowInsetsCompat.Type.displayCutout()
-            )
+        if (!::binding.isInitialized) return
 
-            // 内容区顶部留出状态栏
-            binding.container.updatePadding(top = bars.top)
+        try {
+            ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout()
+                )
 
-            // 底部导航栏留出手势条 / 三键区
-            binding.navView.updatePadding(bottom = bars.bottom)
+                // 内容区顶部留出状态栏
+                binding.container.updatePadding(top = bars.top)
 
-            // 顶部导航栏和大标题跟着上移
-            insets
+                // 底部导航栏留出手势条 / 三键区
+                binding.navView.updatePadding(bottom = bars.bottom)
+
+                insets
+            }
+
+            ViewCompat.requestApplyInsets(binding.root)
+        } catch (e: Throwable) {
+            // insets 失效只会让布局偏移，不应该让 App 崩溃
+            android.util.Log.w("SMSATBOX", "insets 分发失败", e)
         }
-
-        ViewCompat.requestApplyInsets(binding.root)
     }
 
     /**
      * 状态栏图标明暗。
      *
-     * 浅色主题下状态栏背景是浅色的，图标必须是深色才看得见；
-     * 深色主题反过来。跟随当前主题的 colorSurface 亮度决定。
+     * 直接复用已有的 applySystemBarStyle()：它按「当前是深色还是浅色主题」
+     * 决定图标颜色，不依赖任何资源属性查询，比读 colorSurface 更稳。
+     *
+     * ⚠ 早先这里用 obtainStyledAttributes 去读 material 的 colorSurface，
+     *   然后在 onCreate 里、setContentView 之前调用 —— 此时主题可能还没完全
+     *   应用，取值失败会直接抛异常导致闪退。现在改成纯主题模式判断。
      */
     private fun applySystemBarAppearance() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-
-        val attrs = intArrayOf(com.google.android.material.R.attr.colorSurface)
-        val ta = obtainStyledAttributes(attrs)
-        val surface = ta.getColor(0, android.graphics.Color.WHITE)
-        ta.recycle()
-
-        // 计算亮度，决定图标用深色还是浅色
-        val isLight = isColorLight(surface)
-
-        val controller = window.insetsController ?: return
-        var appearance = 0
-
-        if (isLight) {
-            appearance = appearance or
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        try {
+            applySystemBarStyle()
+        } catch (e: Throwable) {
+            // 系统栏样式是「锦上添花」，失败绝不能让 App 起不来
+            android.util.Log.w("SMSATBOX", "状态栏样式设置失败", e)
         }
-
-        controller.setSystemBarsAppearance(
-            appearance,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        )
-    }
-
-    /** 判断颜色是否偏亮（用于决定系统栏图标颜色）。 */
-    private fun isColorLight(color: Int): Boolean {
-        val r = (color shr 16) and 0xFF
-        val g = (color shr 8) and 0xFF
-        val b = color and 0xFF
-        // 感知亮度公式（人眼对绿色最敏感）
-        val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-        return luminance > 0.5
     }
 
     companion object {
