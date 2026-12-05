@@ -8,6 +8,7 @@ import android.view.View
 import android.view.WindowInsetsController
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
+import com.google.android.material.snackbar.Snackbar
 import com.smsatbox.app.Prefs
 import com.smsatbox.app.R
 import com.smsatbox.app.databinding.ActivityMainBinding
@@ -166,10 +167,11 @@ class MainActivity : AppCompatActivity() {
             // eSIM 不在底部导航里，清掉选中态避免误导
             binding.navView.menu.findItem(R.id.nav_settings)?.isChecked = false
         } catch (e: Exception) {
-            com.google.android.material.snackbar.Snackbar
-                .make(binding.root, "打开 eSIM 页面失败：" + e.message,
-                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
-                .show()
+            Snackbar.make(
+                binding.root,
+                "打开 eSIM 页面失败：" + e.message,
+                Snackbar.LENGTH_LONG
+            ).show()
         }
     }
 

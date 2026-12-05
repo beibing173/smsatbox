@@ -66,7 +66,6 @@ class MessagesFragment : Fragment() {
         binding.recycler.layoutManager = LinearLayoutManager(requireContext())
         binding.recycler.adapter = adapter
         binding.recycler.itemAnimator = null          // 卡片列表避免刷新时闪烁
-        binding.recycler.isNestedScrollingEnabled = false
 
         // 刷新指示器用 M3 主题色。
         // ⚠ nonTransitiveRClass=true：material 库的属性必须走 mdc.R.attr，

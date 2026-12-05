@@ -6,12 +6,12 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.smsatbox.app.R
 import com.smsatbox.app.data.ApiClient
-import com.smsatbox.app.data.Device
 import com.smsatbox.app.data.SimSlot
 import com.smsatbox.app.databinding.FragmentDevicesBinding
 import kotlinx.coroutines.launch
@@ -21,7 +21,7 @@ import com.google.android.material.R as mdc
  * 设备页：在线状态、固件版本、各 4G 模组的完整状态，支持编辑备注与隐藏卡槽。
  *
  * M3 要点：
- *  · 大标题 TopAppBar
+ *  · 大标题 TopAppBar（Large，随滚动收起）
  *  · 设备卡片 MaterialCardView（16dp 圆角）
  *  · 信息格用色调容器小卡
  *  · 卡槽编辑改用 MaterialAlertDialogBuilder + TextInputLayout + MaterialSwitch
@@ -33,6 +33,7 @@ class DevicesFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val api = ApiClient()
+    private lateinit var adapter: DeviceAdapter
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,6 +46,12 @@ class DevicesFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        adapter = DeviceAdapter(onEditSlot = { slot -> showSlotEditor(slot) })
+        binding.recycler.layoutManager = LinearLayoutManager(requireContext())
+        binding.recycler.adapter = adapter
+        binding.recycler.itemAnimator = null
+
         binding.swipeRefresh.setColorSchemeColors(
             MaterialColors.getColor(binding.root, mdc.R.attr.colorPrimary)
         )
@@ -52,6 +59,7 @@ class DevicesFragment : Fragment() {
             MaterialColors.getColor(binding.root, mdc.R.attr.colorSurfaceContainerHigh)
         )
         binding.swipeRefresh.setOnRefreshListener { loadDevices() }
+
         loadDevices()
     }
 
@@ -68,106 +76,15 @@ class DevicesFragment : Fragment() {
         lifecycleScope.launch {
             try {
                 val devices = api.devices()
-                render(devices)
+                adapter.submit(devices)
+                binding.emptyText.visibility =
+                    if (devices.isEmpty()) View.VISIBLE else View.GONE
             } catch (e: Exception) {
                 if (isAdded) showSnack(e.message ?: getString(R.string.load_failed))
             } finally {
                 if (_binding != null) binding.swipeRefresh.isRefreshing = false
             }
         }
-    }
-
-    private fun render(devices: List<Device>) {
-        val ctx = requireContext()
-        binding.deviceContainer.removeAllViews()
-        binding.emptyText.visibility = if (devices.isEmpty()) View.VISIBLE else View.GONE
-        if (devices.isEmpty()) return
-
-        val inflater = LayoutInflater.from(ctx)
-        for (dev in devices) {
-            val card = com.smsatbox.app.databinding.ItemDeviceBinding
-                .inflate(inflater, binding.deviceContainer, false)
-
-            card.deviceName.text = dev.name
-            card.onlineText.text = if (dev.online) {
-                ctx.getString(R.string.device_online)
-            } else {
-                ctx.getString(R.string.device_offline)
-            }
-            // 在线/离线：状态点 + Chip 配色一起切换
-            card.onlineDot.setBackgroundResource(
-                if (dev.online) R.drawable.bg_status_dot_online
-                else R.drawable.bg_status_dot_offline
-            )
-            if (dev.online) {
-                card.onlineText.setBackgroundResource(R.drawable.bg_tag_success)
-                card.onlineText.setTextColor(
-                    MaterialColors.getColor(card.root, R.attr.colorOnSuccessContainer, 0))
-            } else {
-                card.onlineText.setBackgroundResource(R.drawable.bg_tag_warning)
-                card.onlineText.setTextColor(
-                    MaterialColors.getColor(card.root, R.attr.colorOnWarningContainer, 0))
-            }
-
-            card.firmwareText.text = "v${dev.firmwareVersion.ifEmpty { "-" }}"
-            card.netModeText.text = when (dev.netMode) {
-                "wifi" -> "WiFi"
-                "4g" -> "4G 流量"
-                else -> "离线"
-            }
-            card.ipText.text = dev.localIp.ifEmpty { "-" }
-            card.rssiText.text = if (dev.wifiRssi < 0) "${dev.wifiRssi} dBm" else "-"
-
-            // 卡槽列表
-            card.slotContainer.removeAllViews()
-            for (slot in dev.slots) {
-                val slotView = inflater.inflate(R.layout.item_slot, card.slotContainer, false)
-                bindSlot(slotView, slot)
-                card.slotContainer.addView(slotView)
-            }
-
-            binding.deviceContainer.addView(card.root)
-        }
-    }
-
-    /** 把卡槽数据绑到视图上，并接好点击事件。 */
-    private fun bindSlot(view: View, slot: SimSlot) {
-        val m = slot.module
-
-        view.findViewById<android.widget.TextView>(R.id.slotIndex).text =
-            slot.slotIndex.toString()
-
-        // 名称：优先备注
-        view.findViewById<android.widget.TextView>(R.id.slotNumber).text = slot.displayName
-
-        // 运营商
-        view.findViewById<android.widget.TextView>(R.id.slotCarrier).text =
-            m.carrier.ifEmpty { slot.carrier.ifEmpty { "未知运营商" } }
-
-        // 信号
-        val signalText = when {
-            !m.present -> "无模组"
-            !m.hasSignal -> "无信号"
-            else -> "${m.signalDbm ?: slot.signalDbm} dBm · ${m.signalLevel}/4"
-        }
-        view.findViewById<android.widget.TextView>(R.id.slotSignal).text = signalText
-
-        // 套餐 / 状态描述
-        val planView = view.findViewById<android.widget.TextView>(R.id.slotPlan)
-        planView.text = buildString {
-            if (slot.planExpireAt != null) {
-                append("套餐至 ${slot.planExpireAt.take(10)}")
-            } else {
-                append(slot.planName.ifEmpty { "默认套餐" })
-            }
-            if (!slot.visible) append(" · 已隐藏")
-        }
-
-        // 隐藏状态视觉弱化
-        view.alpha = if (slot.visible) 1f else 0.5f
-
-        // 点击卡槽 → 编辑
-        view.setOnClickListener { showSlotEditor(slot) }
     }
 
     /**
@@ -182,59 +99,52 @@ class DevicesFragment : Fragment() {
         val ctx = requireContext()
         val pad = resources.getDimensionPixelSize(R.dimen.space_6)
         val gap = resources.getDimensionPixelSize(R.dimen.space_4)
+        val corner = resources.getDimension(R.dimen.corner_small)
 
         val container = android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(pad, gap, pad, 0)
         }
 
+        /** 复用：造一个 M3 outlined 输入框 */
+        fun makeOutlinedField(label: String, hint: String, value: String, phone: Boolean):
+                Pair<com.google.android.material.textfield.TextInputLayout, android.widget.EditText> {
+            val layout = com.google.android.material.textfield.TextInputLayout(
+                ctx, null, mdc.R.attr.textInputOutlinedStyle
+            ).apply {
+                this.hint = label
+                boxBackgroundMode =
+                    com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
+                setBoxCornerRadii(corner, corner, corner, corner)
+            }
+            val edit = android.widget.EditText(ctx).apply {
+                setText(value)
+                setHint(hint)
+                inputType = if (phone) android.text.InputType.TYPE_CLASS_PHONE
+                else android.text.InputType.TYPE_CLASS_TEXT
+                isSingleLine = true
+            }
+            layout.addView(edit)
+            return layout to edit
+        }
+
         // 备注
-        val remarkLayout = com.google.android.material.textfield.TextInputLayout(
-            ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle
-        ).apply {
-            hint = getString(R.string.slot_remark)
-            boxBackgroundMode =
-                com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
-            setBoxCornerRadii(
-                resources.getDimension(R.dimen.corner_small),
-                resources.getDimension(R.dimen.corner_small),
-                resources.getDimension(R.dimen.corner_small),
-                resources.getDimension(R.dimen.corner_small)
-            )
-        }
-        val remarkInput = android.widget.EditText(ctx).apply {
-            setText(slot.remark)
-            setHint(R.string.slot_remark_hint)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
-            isSingleLine = true
-        }
-        remarkLayout.addView(remarkInput)
+        val (remarkLayout, remarkInput) = makeOutlinedField(
+            getString(R.string.slot_remark),
+            getString(R.string.slot_remark_hint),
+            slot.remark,
+            phone = false
+        )
         container.addView(remarkLayout)
 
-        // 号码
-        val numberLayout = com.google.android.material.textfield.TextInputLayout(
-            ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle
-        ).apply {
-            hint = getString(R.string.slot_number)
-            boxBackgroundMode =
-                com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
-            setBoxCornerRadii(
-                resources.getDimension(R.dimen.corner_small),
-                resources.getDimension(R.dimen.corner_small),
-                resources.getDimension(R.dimen.corner_small),
-                resources.getDimension(R.dimen.corner_small)
-            )
-            // 与上方「备注」输入框留出间距，避免两个 outlined 框贴在一起
-            val gapPx = resources.getDimensionPixelSize(R.dimen.space_4)
-            setPadding(0, gapPx, 0, 0)
-        }
-        val numberInput = android.widget.EditText(ctx).apply {
-            setText(slot.phoneNumber)
-            setHint(R.string.slot_number_hint)
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
-            isSingleLine = true
-        }
-        numberLayout.addView(numberInput)
+        // 号码（与上一个框留出间距）
+        val (numberLayout, numberInput) = makeOutlinedField(
+            getString(R.string.slot_number),
+            getString(R.string.slot_number_hint),
+            slot.phoneNumber,
+            phone = true
+        )
+        numberLayout.setPadding(0, gap, 0, 0)
         container.addView(numberLayout)
 
         // 是否在消息列表显示
