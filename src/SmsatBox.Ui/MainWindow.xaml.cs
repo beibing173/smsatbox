@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -1221,11 +1221,14 @@ public partial class MainWindow : Window
 
         if (contacts.Count == 0)
         {
-            ContactList.Children.Add(new TextBlock
+            // 和其它页共用同一个空状态组件，避免每个页面各写一套占位样式
+            ContactList.Children.Add(new EmptyStateView
             {
-                Text = "通讯录为空。",
-                Style = (Style)FindResource("CaptionText"),
-                Margin = new Thickness(2, 8, 0, 0)
+                Glyph = "\uE716",
+                Title = "通讯录为空",
+                Description = "收到短信或来电后，号码与联系人的对应关系会显示在这里",
+                Margin = new Thickness(0, 60, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Center
             });
             return;
         }
