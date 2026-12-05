@@ -1,4 +1,4 @@
-package com.smsatbox.app.ui
+﻿package com.smsatbox.app.ui
 
 import android.graphics.Color
 import android.view.LayoutInflater
@@ -66,7 +66,7 @@ class MessageAdapter(
             // ── 类型标签：来电用 warning 色，短信用中性色 ──
             // ⚠ nonTransitiveRClass=true：com.smsatbox.app.R.attr 只含**本模块**声明的属性，
             //   colorWarning / colorSuccess… 在 values/attrs.xml 里 → 用 R.attr
-            //   colorOnSurfaceVariant 等由 material 库声明   → 用 mdc.R.attr
+            //   colorOnSurfaceVariant 等由 material 库声明   → 用 mdc.attr
             //   getColor 带默认值，属性缺失也不会抛异常。
             if (msg.isCall) {
                 b.kindTag.text = ctx.getString(R.string.kind_call)
@@ -78,7 +78,7 @@ class MessageAdapter(
                 b.kindTag.text = ctx.getString(R.string.kind_sms)
                 b.kindTag.setTextColor(
                     MaterialColors.getColor(
-                        b.root, mdc.R.attr.colorOnSurfaceVariant, Color.BLACK
+                        b.root, mdc.attr.colorOnSurfaceVariant, Color.BLACK
                     )
                 )
                 b.bodyText.text = msg.content

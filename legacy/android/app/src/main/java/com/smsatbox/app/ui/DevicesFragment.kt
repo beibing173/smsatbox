@@ -1,4 +1,4 @@
-package com.smsatbox.app.ui
+﻿package com.smsatbox.app.ui
 
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -53,10 +53,10 @@ class DevicesFragment : Fragment() {
         binding.recycler.itemAnimator = null
 
         binding.swipeRefresh.setColorSchemeColors(
-            MaterialColors.getColor(binding.root, mdc.R.attr.colorPrimary)
+            MaterialColors.getColor(binding.root, mdc.attr.colorPrimary)
         )
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(
-            MaterialColors.getColor(binding.root, mdc.R.attr.colorSurfaceContainerHigh)
+            MaterialColors.getColor(binding.root, mdc.attr.colorSurfaceContainerHigh)
         )
         binding.swipeRefresh.setOnRefreshListener { loadDevices() }
 
@@ -110,7 +110,7 @@ class DevicesFragment : Fragment() {
         fun makeOutlinedField(label: String, hint: String, value: String, phone: Boolean):
                 Pair<com.google.android.material.textfield.TextInputLayout, android.widget.EditText> {
             val layout = com.google.android.material.textfield.TextInputLayout(
-                ctx, null, mdc.R.attr.textInputOutlinedStyle
+                ctx, null, mdc.attr.textInputOutlinedStyle
             ).apply {
                 this.hint = label
                 boxBackgroundMode =
@@ -170,7 +170,7 @@ class DevicesFragment : Fragment() {
                 if (m.imei.isNotEmpty()) append("\nIMEI：").append(m.imei)
             }
             textSize = 11f
-            setTextColor(MaterialColors.getColor(this, mdc.R.attr.colorOnSurfaceVariant))
+            setTextColor(MaterialColors.getColor(this, mdc.attr.colorOnSurfaceVariant))
             setPadding(0, gap, 0, 0)
             setLineSpacing(0f, 1.5f)
         }

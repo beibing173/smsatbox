@@ -1,4 +1,4 @@
-package com.smsatbox.app.ui
+﻿package com.smsatbox.app.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -68,13 +68,13 @@ class MessagesFragment : Fragment() {
         binding.recycler.itemAnimator = null          // 卡片列表避免刷新时闪烁
 
         // 刷新指示器用 M3 主题色。
-        // ⚠ nonTransitiveRClass=true：material 库的属性必须走 mdc.R.attr，
+        // ⚠ nonTransitiveRClass=true：material 库的属性必须走 mdc.attr，
         //    本模块自定义属性（values/attrs.xml）才走 com.smsatbox.app.R.attr。
         binding.swipeRefresh.setColorSchemeColors(
-            MaterialColors.getColor(binding.root, mdc.R.attr.colorPrimary)
+            MaterialColors.getColor(binding.root, mdc.attr.colorPrimary)
         )
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(
-            MaterialColors.getColor(binding.root, mdc.R.attr.colorSurfaceContainerHigh)
+            MaterialColors.getColor(binding.root, mdc.attr.colorSurfaceContainerHigh)
         )
         binding.swipeRefresh.setOnRefreshListener { loadMessages(showLoading = false) }
 
