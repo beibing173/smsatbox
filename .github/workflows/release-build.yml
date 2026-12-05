@@ -503,7 +503,7 @@ jobs:
         run: |
           mkdir -p release
           # 注意 *.exe 是安装包，也要收进来
-          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' -o -name 'setup-*.exe' \) \
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' -o -name 'smsatbox-setup-*.exe' \) \
             -exec cp {} release/ \;
           ls -lh release/
 
