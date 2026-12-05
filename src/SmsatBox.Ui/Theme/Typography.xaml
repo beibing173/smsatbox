@@ -1,0 +1,147 @@
+<!--
+  ═══════════════════════════════════════════════════════════════
+  Fluent Design 字体排印 + 间距 / 圆角 / 动效常量
+  ═══════════════════════════════════════════════════════════════
+
+  字号层级（Win11 的 Type Ramp 简化版）：32 / 20 / 16 / 14 / 12
+  标题一律 Segoe UI Semibold（中文回落到 Microsoft YaHei UI 的 Bold）。
+
+  字体回落的写法要注意：WPF 的 FontFamily 支持逗号分隔的回退列表，
+  但只有「字体本身缺失」才会回落，字形缺失是另一回事。
+  YamlUI 在中文 Windows 上一定有，所以中文字形走 YaHei，英文走 Segoe。
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!-- ══════════════════ 字体族 ══════════════════ -->
+
+    <!-- 正文：中文优先微软雅黑，英文回落到 Segoe UI -->
+    <FontFamily x:Key="FluentFontFamily">Microsoft YaHei UI, Segoe UI, PingFang SC, sans-serif</FontFamily>
+
+    <!-- 拉丁标题：Segoe UI 打头，中文自然回落到雅黑 -->
+    <FontFamily x:Key="FluentDisplayFontFamily">Segoe UI, Microsoft YaHei UI, sans-serif</FontFamily>
+
+    <!-- 等宽：路径 / 地址 / ICCID -->
+    <FontFamily x:Key="FluentMonoFontFamily">Cascadia Mono, Consolas, Courier New, monospace</FontFamily>
+
+    <!-- 图标（Segoe Fluent Icons 是 Win11 自带，Win10 回落到 Segoe MDL2 Assets） -->
+    <FontFamily x:Key="FluentIconFontFamily">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <!-- ══════════════════ 字号（32 / 20 / 16 / 14 / 12） ══════════════════ -->
+
+    <sys:Double x:Key="FontSizeDisplay">32</sys:Double>
+    <sys:Double x:Key="FontSizeTitleLarge">20</sys:Double>
+    <sys:Double x:Key="FontSizeTitle">16</sys:Double>
+    <sys:Double x:Key="FontSizeBody">14</sys:Double>
+    <sys:Double x:Key="FontSizeCaption">12</sys:Double>
+    <!-- 额外的辅助级，比 Caption 再小一号，仅用于密集元数据 -->
+    <sys:Double x:Key="FontSizeMicro">11</sys:Double>
+
+    <!-- ══════════════════ 文本样式 ══════════════════ -->
+
+    <!-- 页面大标题：32 / Semibold -->
+    <Style x:Key="DisplayText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentDisplayFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeDisplay}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- 区块标题：20 / Semibold -->
+    <Style x:Key="TitleLargeText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentDisplayFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeTitleLarge}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- 卡片标题：16 / Semibold -->
+    <Style x:Key="TitleText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentDisplayFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- 小标题：14 / Semibold -->
+    <Style x:Key="BodyStrongText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- 正文：14 / Regular -->
+    <Style x:Key="BodyText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- 说明文字：12 / 次要色 -->
+    <Style x:Key="CaptionText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- 元数据：11 / 三级色 -->
+    <Style x:Key="MicroText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeMicro}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+    </Style>
+
+    <!-- 统计数字：32 / Semibold，用于概览卡 -->
+    <Style x:Key="StatNumberText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FluentDisplayFontFamily}" />
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- ══════════════════ 兼容旧 key（保留引用不报错） ══════════════════ -->
+
+    <Style x:Key="H1" TargetType="TextBlock" BasedOn="{StaticResource DisplayText}" />
+    <Style x:Key="H2" TargetType="TextBlock" BasedOn="{StaticResource TitleText}" />
+    <Style x:Key="Body" TargetType="TextBlock" BasedOn="{StaticResource BodyText}" />
+    <Style x:Key="Dim" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}" />
+
+    <!-- ══════════════════ 间距（8px 栅格） ══════════════════ -->
+
+    <Thickness x:Key="Gap2">2</Thickness>
+    <Thickness x:Key="Gap4">4</Thickness>
+    <Thickness x:Key="Gap8">8</Thickness>
+    <Thickness x:Key="Gap12">12</Thickness>
+    <Thickness x:Key="Gap16">16</Thickness>
+    <Thickness x:Key="Gap24">24</Thickness>
+
+    <!-- 页面内容外边距：24 -->
+    <Thickness x:Key="PagePadding">24</Thickness>
+    <!-- 卡片内边距：20（贴近 Win11 设置页的 16-20） -->
+    <Thickness x:Key="CardPadding">20</Thickness>
+    <!-- 卡片之间：8 -->
+    <Thickness x:Key="CardMargin">0,0,0,8</Thickness>
+
+    <!-- ══════════════════ 圆角 ══════════════════ -->
+
+    <!-- 卡片 8 / 按钮 · 输入框 4 / 弹层 12 -->
+    <CornerRadius x:Key="CardCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="PillCornerRadius">20</CornerRadius>
+
+    <!-- ══════════════════ 动效时长（Win11 的 Reveal/Reveal 曲线近似） ══════════════════ -->
+
+    <Duration x:Key="FastDuration">0:0:0.15</Duration>
+    <Duration x:Key="NormalDuration">0:0:0.25</Duration>
+    <Duration x:Key="SlowDuration">0:0:0.35</Duration>
+
+    <!-- 标准缓动：快出慢入（Win11 的 cubic-bezier(0,0,0,1) 近似） -->
+    <CubicEase x:Key="StandardEase" EasingMode="EaseOut" />
+    <SineEase x:Key="SoftEase" EasingMode="EaseOut" />
+
+</ResourceDictionary>
