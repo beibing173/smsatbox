@@ -1,4 +1,4 @@
-# ---- Python ----
+﻿# ---- Python ----
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -55,6 +55,8 @@ esp32/.pio-*
 *.pio.ini.bak
 
 # ---- .NET 构建产物 ----
+*_wpftmp.csproj
+*.wpftmp.csproj
 **/bin/
 **/obj/
 dist/

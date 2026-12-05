@@ -351,24 +351,12 @@
     </style>
 
     <!-- ================================================================
-         兼容桥接（阶段 1 保留旧样式名，界面迁移完成后删除）
+         兼容桥接（旧样式名，界面尚未迁移完成前保留，全部迁移后删除）
          ================================================================ -->
 
-    <style name="Text_Title">
-        <item name="android:textSize">19sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/text_0</item>
-    </style>
-
-    <style name="Text_Body">
-        <item name="android:textSize">14sp</item>
-        <item name="android:textColor">@color/text_1</item>
-    </style>
-
-    <style name="Text_Caption">
-        <item name="android:textSize">12sp</item>
-        <item name="android:textColor">@color/text_2</item>
-    </style>
+    <style name="Text_Title" parent="TextAppearance.SMSATBox.ItemTitle" />
+    <style name="Text_Body" parent="TextAppearance.SMSATBox.Body" />
+    <style name="Text_Caption" parent="TextAppearance.SMSATBox.Caption" />
 
     <style name="Card_Surface">
         <item name="cardBackgroundColor">@color/surface</item>
@@ -387,6 +375,7 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/bg_card</item>
         <item name="android:paddingStart">12dp</item>
         <item name="android:paddingEnd">12dp</item>
         <item name="android:paddingTop">9dp</item>
