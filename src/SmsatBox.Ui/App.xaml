@@ -5,7 +5,12 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Theme.xaml" />
+                <!--
+                  整个 Fluent 主题从这里进来。
+                  Theme/Fluent.xaml 再合并 Typography / Colors / Controls 三层，
+                  ThemeManager 运行时只替换其中的 Colors.*.xaml。
+                -->
+                <ResourceDictionary Source="Theme/Fluent.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

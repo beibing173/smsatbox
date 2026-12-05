@@ -1,0 +1,121 @@
+<!--
+  ═══════════════════════════════════════════════════════════════
+  自定义控件的默认样式
+  ═══════════════════════════════════════════════════════════════
+
+  用 Generic.xaml 而不是在 Theme 字典里写 Style 的原因：
+  自定义 Control 的 DefaultStyleKey 默认指向 Themes/Generic.xaml，
+  放在这里才能被自动找到，也不会和 App.xaml 的合并顺序耦合。
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:SmsatBox.Ui.Controls">
+
+    <!-- 模板里用到的转换器 -->
+    <ctl:EmptyToCollapsedConverter x:Key="EmptyVisibilityConverter" />
+    <ctl:DoubleToUniformThicknessConverter x:Key="SpacingToThicknessConverter" />
+    <ctl:GlyphBrushFallbackConverter x:Key="GlyphFallbackConverter" />
+
+    <!-- ══════════════════════════════════════════════════════
+         空状态
+         ══════════════════════════════════════════════════════ -->
+    <Style TargetType="{x:Type ctl:EmptyStateView}">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ctl:EmptyStateView}">
+                    <StackPanel MaxWidth="420" Margin="24,32">
+                        <!-- 图标：先用一个极浅的圆底承托，比裸字形更有层次 -->
+                        <Grid Width="64" Height="64" HorizontalAlignment="Center">
+                            <Ellipse Fill="{DynamicResource LayerAltBrush}"
+                                     Stroke="{DynamicResource StrokeBrush}"
+                                     StrokeThickness="1" />
+                            <TextBlock Text="{TemplateBinding Glyph}"
+                                       FontFamily="{DynamicResource FluentIconFontFamily}"
+                                       FontSize="26"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Foreground="{TemplateBinding GlyphForeground,
+                                           Converter={StaticResource GlyphFallbackConverter}}" />
+                        </Grid>
+
+                        <TextBlock Text="{TemplateBinding Title}"
+                                   Style="{DynamicResource TitleText}"
+                                   FontSize="16"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="0,18,0,0"
+                                   Visibility="{TemplateBinding Title,
+                                       Converter={StaticResource EmptyVisibilityConverter}}" />
+
+                        <TextBlock Text="{TemplateBinding Description}"
+                                   Style="{DynamicResource CaptionText}"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   LineHeight="20"
+                                   Margin="0,8,0,0"
+                                   Visibility="{TemplateBinding Description,
+                                       Converter={StaticResource EmptyVisibilityConverter}}" />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ══════════════════════════════════════════════════════
+         设置分组卡片
+         ══════════════════════════════════════════════════════ -->
+    <Style TargetType="{x:Type ctl:SettingCard}">
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ctl:SettingCard}">
+                    <!-- 8px 圆角 + 一根 1px 描边，不用投影 -->
+                    <Border Background="{DynamicResource LayerBrush}"
+                            BorderBrush="{DynamicResource StrokeBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="20,18">
+                        <StackPanel>
+                            <!-- 标题行：标题 + 可选右侧操作 -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0"
+                                           Text="{TemplateBinding Header}"
+                                           Style="{DynamicResource TitleText}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap" />
+
+                                <ContentPresenter Grid.Column="1"
+                                                  Content="{TemplateBinding HeaderAction}"
+                                                  VerticalAlignment="Top"
+                                                  Margin="12,0,0,0" />
+                            </Grid>
+
+                            <!-- 说明文字 -->
+                            <TextBlock Text="{TemplateBinding Description}"
+                                       Style="{DynamicResource CaptionText}"
+                                       Margin="0,6,0,0"
+                                       LineHeight="19"
+                                       Visibility="{TemplateBinding Description,
+                                           Converter={StaticResource EmptyVisibilityConverter}}" />
+
+                            <!-- 内容区 -->
+                            <ContentPresenter Margin="{Binding ContentSpacing,
+                                              RelativeSource={RelativeSource TemplatedParent},
+                                              Converter={StaticResource SpacingToThicknessConverter}}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

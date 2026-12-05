@@ -134,14 +134,15 @@
     <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
     <CornerRadius x:Key="PillCornerRadius">20</CornerRadius>
 
-    <!-- ══════════════════ 动效时长（Win11 的 Reveal/Reveal 曲线近似） ══════════════════ -->
+    <!--
+      动效时长刻意不放进资源字典：
+      Duration 不是可资源化的 XAML 元素，写进来会解析失败。
+      时长统一在 Theme/MotionHelper.cs 里体现：
+        Fast   150ms   悬停 / 按下反馈
+        Normal 200-250ms 进场、展开
+        Slow   350ms   页面切换
 
-    <Duration x:Key="FastDuration">0:0:0.15</Duration>
-    <Duration x:Key="NormalDuration">0:0:0.25</Duration>
-    <Duration x:Key="SlowDuration">0:0:0.35</Duration>
-
-    <!-- 标准缓动：快出慢入（Win11 的 cubic-bezier(0,0,0,1) 近似） -->
-    <CubicEase x:Key="StandardEase" EasingMode="EaseOut" />
-    <SineEase x:Key="SoftEase" EasingMode="EaseOut" />
+      缓动曲线同理，也在 MotionHelper.cs 里建（CubicEase EaseOut）。
+    -->
 
 </ResourceDictionary>

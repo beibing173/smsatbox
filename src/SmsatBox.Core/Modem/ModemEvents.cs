@@ -40,4 +40,14 @@ public sealed class ModemSms
     public int? ConcatSeq { get; init; }
 
     public bool IsPart => ConcatRef is not null && (ConcatTotal ?? 1) > 1;
+
+    /// <summary>短信中心号码（一般用不到，诊断时有用）。</summary>
+    public string? ServiceCenter { get; init; }
+
+    /// <summary>
+    /// 来自哪个卡槽。
+    ///
+    /// 单卡设备永远是 0。多卡设备由模组返回的 +CMGL 或 +CMTI 里的卡槽信息决定。
+    /// </summary>
+    public int SlotId { get; init; }
 }

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,6 +9,7 @@ using SmsatBox.Core.Contacts;
 using SmsatBox.Core.Device;
 using SmsatBox.Core.Modem;
 using SmsatBox.Core.Storage;
+using SmsatBox.Ui.Theme;
 
 namespace SmsatBox.Ui;
 
@@ -33,30 +34,79 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         Closed += OnClosed;
 
+        // 材质要在窗口句柄存在之后才能申请。
+        // SourceInitialized 是最早能拿到 HWND 的时机，比 Loaded 早，
+        // 放在这里可以让首帧就是 Mica，不会先闪一下纯色再变材质。
+        SourceInitialized += OnSourceInitialized;
+
         // 自适应窗口：屏幕不够大时按工作区大小收缩
         FitToScreen();
     }
 
     private static SmsatBoxService? Svc => App.Service;
 
-    /// <summary>按屏幕工作区调整初始窗口尺寸，避免在小屏上超出边界。</summary>
+    /// <summary>
+    /// 按屏幕工作区调整初始窗口尺寸，避免在小屏上超出边界。
+    ///
+    /// 这个项目的主力屏是 1080x1468（工作区 1080x1428），窄而高。
+    /// 所以设计稿按「宽度优先不溢出」来：宽度取工作区减 40，
+    /// 高度按工作区减 40 —— 只要不超过就保留设计高度。
+    /// </summary>
     private void FitToScreen()
     {
         try
         {
             var wa = SystemParameters.WorkArea;
 
-            // 留出任务栏与边距
             var maxW = wa.Width - 40;
             var maxH = wa.Height - 40;
 
             if (Width > maxW) Width = Math.Max(MinWidth, maxW);
             if (Height > maxH) Height = Math.Max(MinHeight, maxH);
+
+            // 宽屏机器上别把窗口撑得太宽，内容区超过 1100 就不好读了
+            if (Width > 1100) Width = 1100;
         }
         catch
         {
             // 拿不到工作区就用设计值
         }
+    }
+
+    /// <summary>
+    /// 窗口句柄就绪：套上 Mica / Acrylic。
+    ///
+    /// 失败（Win10 或 DWM 拒绝）时 MaterialHelper 会把 IsMicaActive 置 false，
+    /// 窗口背景回落成不透明纯色 —— 观感略平，但功能完全不受影响。
+    /// </summary>
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        try
+        {
+            var dark = _theme.IsDark;
+
+            // 先套材质，再决定背景是半透明还是纯色 —— 顺序不能反，
+            // 因为 ApplyBackground 要看 IsMicaActive。
+            MaterialHelper.Apply(this, dark);
+
+            // 材质生效时必须用半透明底色，否则会把系统材质整个盖住；
+            // 没有材质就用不透明 AppBackground，保证不出黑边。
+            MaterialHelper.ApplyBackground(
+                this,
+                tintBrush: TryBrush("MicaTintBrush"),
+                solidBrush: TryBrush("AppBackgroundBrush"));
+        }
+        catch
+        {
+            // 材质是纯装饰，出错不影响使用
+        }
+    }
+
+    /// <summary>安全取资源画刷（取不到返回 null，不抛）。</summary>
+    private Brush? TryBrush(string key)
+    {
+        try { return FindResource(key) as Brush; }
+        catch { return null; }
     }
 
     // ------------------------------------------------------------------ 生命周期
@@ -124,12 +174,34 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------------ 主题
 
+    /// <summary>
+    /// 应用主题。
+    ///
+    /// Fluent 版的切换方式和旧版不同：
+    /// 不再逐个改画刷的 Color，而是让 Palette 直接换掉整个
+    /// Colors.Light/Dark 资源字典。只要界面全是 DynamicResource 引用，
+    /// 换字典就是原子的 —— 不会出现「切到一半只有部分控件变色」。
+    ///
+    /// 换完还要做两件收尾：
+    ///   1. 同步 DWM 标题栏的深浅（否则深色窗口配浅色标题栏很割裂）
+    ///   2. 按材质是否生效，重新决定窗口背景是半透明还是纯色
+    /// </summary>
     private void ApplyTheme(bool dark)
     {
-        var res = Application.Current.Resources;
-        var target = res.MergedDictionaries.FirstOrDefault() ?? res;
+        Palette.Apply(Application.Current.Resources, dark);
 
-        Palette.Apply(target, dark);
+        try
+        {
+            MaterialHelper.UpdateTheme(this, dark);
+            MaterialHelper.ApplyBackground(
+                this,
+                tintBrush: TryBrush("MicaTintBrush"),
+                solidBrush: TryBrush("AppBackgroundBrush"));
+        }
+        catch
+        {
+            // 材质相关失败不影响功能
+        }
 
         ThemeStatus.Text = dark
             ? $"当前：深色{(_theme.Mode == ThemeModeChoice.System ? "（跟随系统）" : "")}"

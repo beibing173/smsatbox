@@ -1,0 +1,27 @@
+<!--
+  ═══════════════════════════════════════════════════════════════
+  Fluent Design 主题入口
+  ═══════════════════════════════════════════════════════════════
+
+  合并顺序有讲究（后面的覆盖前面的）：
+
+    1. Typography.xaml    字体、字号、间距、圆角 —— 不含颜色
+    2. Colors.Light.xaml  浅色配色（启动默认，运行时会整体替换成 Dark）
+    3. Controls.xaml      控件模板 —— 引用的全是 DynamicResource
+
+  ★ Colors.*.xaml 必须排在 Controls.xaml 前面吗？不必。
+    因为 Controls 里全部用 DynamicResource，解析顺序不影响结果，
+    运行时换配色字典也能被正确重新求值。
+
+  ★ 这个入口文件由 App.xaml 合并。Palette.Apply 会按文件名
+    （Colors.Light.xaml / Colors.Dark.xaml）在 MergedDictionaries 里
+    就地替换，所以顺序在整个运行期保持稳定。
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Typography.xaml" />
+        <ResourceDictionary Source="Colors.Light.xaml" />
+        <ResourceDictionary Source="Controls.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

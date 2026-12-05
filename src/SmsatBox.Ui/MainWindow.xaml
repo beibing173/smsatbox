@@ -1,116 +1,185 @@
 <Window x:Class="SmsatBox.Ui.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SMSATBOX" Height="820" Width="1240"
-        MinHeight="600" MinWidth="980"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:ctl="clr-namespace:SmsatBox.Ui.Controls"
+        Title="SMSATBOX" Height="1180" Width="1040"
+        MinHeight="640" MinWidth="900"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource BgBrush}"
-        Foreground="{DynamicResource TextBrush}"
-        FontFamily="Microsoft YaHei UI, Segoe UI"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{DynamicResource FluentFontFamily}"
+        FontSize="{DynamicResource FontSizeBody}"
         InputMethod.IsInputMethodEnabled="True"
-        UseLayoutRounding="True">
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
 
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="228" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+    <!--
+      ══════════════════ WindowChrome 自定义标题栏 ══════════════════
 
-        <!-- ═══════════ 侧边栏 ═══════════ -->
-        <Border Grid.Column="0" Background="{DynamicResource PanelBrush}"
-                BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="0,0,1,0">
-            <Grid>
+      CaptionHeight=44 让顶部 44px 成为系统认定的「标题栏」：
+        · 可以按住拖动窗口
+        · 双击最大化/还原
+        · 右上角仍然是系统的最小化/最大化/关闭按钮（UseAeroCaptionButtons）
+
+      保留系统按钮而不是自己画一套，是因为：
+        · 贴靠布局（Snap Layouts）只有系统按钮支持
+        · 高对比度/触屏/无障碍行为天然正确
+      代价是右侧要留出约 140px 给按钮，见 TitleBar 里的 Spacer。
+
+      GlassFrameThickness=0：不要让 DWM 画那块毛玻璃边框，
+      材质改由 MaterialHelper 通过 Mica 提供。
+    -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="True" />
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ══════════════════════════════════════════════════
+             标题栏
+             ══════════════════════════════════════════════════ -->
+        <Grid Grid.Row="0" x:Name="TitleBar">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal"
+                        VerticalAlignment="Center" Margin="16,0,0,0">
+                <!-- 应用图标（来自 app.ico，随 exe 一起编译进去） -->
+                <Image Width="16" Height="16" Source="app.ico"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       VerticalAlignment="Center" />
+                <TextBlock Text="SMSATBOX"
+                           FontFamily="{DynamicResource FluentDisplayFontFamily}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="10,1,0,0" />
+                <TextBlock x:Name="TitleDeviceName" Text=""
+                           FontSize="12"
+                           Foreground="{DynamicResource TextTertiaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="8,1,0,0" />
+            </StackPanel>
+
+            <!-- 拖拽区（内容为空也能拖，因为整条落在 CaptionHeight 内） -->
+            <Border Grid.Column="1" Background="Transparent" />
+
+            <!-- 给系统 caption 按钮让位：3 个按钮 × 46px -->
+            <Border Grid.Column="2" Width="140" Background="Transparent" />
+        </Grid>
+
+        <!-- ══════════════════════════════════════════════════
+             主体：侧栏 + 内容
+             ══════════════════════════════════════════════════ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="232" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ═══════════ 侧边栏 ═══════════ -->
+            <Grid Grid.Column="0">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Logo -->
-                <StackPanel Grid.Row="0" Margin="20,20,20,12">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="34" Height="34" CornerRadius="9"
-                                Background="{DynamicResource AccentBrush}">
-                            <TextBlock Text="✉" FontSize="17" Foreground="White"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       FontFamily="Segoe UI Symbol" />
-                        </Border>
-                        <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="SMSATBOX" FontSize="15" FontWeight="Bold"
-                                       Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="v2.3" FontSize="10.5"
-                                       Foreground="{DynamicResource TextDimBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- 设备选择器 -->
-                <Border Grid.Row="1" Margin="12,0,12,8" Padding="10,8"
-                        Background="{DynamicResource InputBrush}" CornerRadius="7"
-                        x:Name="DeviceSelectorBox">
+                <!-- 设备选择器：只有一个设备时自动隐藏（代码里控制） -->
+                <Border Grid.Row="0" x:Name="DeviceSelectorBox"
+                        Margin="12,4,12,10" Padding="12,9"
+                        Background="{DynamicResource ControlFillBrush}"
+                        BorderBrush="{DynamicResource StrokeBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="Collapsed">
                     <StackPanel>
-                        <TextBlock Text="当前设备" FontSize="10.5"
-                                   Foreground="{DynamicResource TextDimBrush}" />
-                        <ComboBox x:Name="DeviceCombo" Margin="0,5,0,0"
-                                  Background="Transparent" BorderThickness="0"
-                                  Foreground="{DynamicResource TextBrush}"
+                        <TextBlock Text="当前设备"
+                                   FontSize="{DynamicResource FontSizeMicro}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ComboBox x:Name="DeviceCombo" Style="{StaticResource CompactComboBox}"
+                                  Margin="0,4,0,0"
                                   SelectionChanged="DeviceCombo_SelectionChanged" />
                     </StackPanel>
                 </Border>
 
-                <!-- 导航 -->
-                <StackPanel Grid.Row="2" Margin="0,2,0,0">
+                <!-- 导航项 -->
+                <StackPanel Grid.Row="1" Margin="10,4,10,0">
+                    <TextBlock Text="导航"
+                               FontSize="{DynamicResource FontSizeMicro}"
+                               Foreground="{DynamicResource TextTertiaryBrush}"
+                               Margin="14,4,0,8" />
+
                     <RadioButton x:Name="NavMessages" Style="{StaticResource NavButton}"
-                                 Tag="✉" Content="消息" IsChecked="True"
+                                 Tag="&#xE715;" Content="消息" IsChecked="True"
                                  Checked="Nav_Checked" />
                     <RadioButton x:Name="NavMissed" Style="{StaticResource NavButton}"
-                                 Tag="☎" Content="未接来电" Checked="Nav_Checked" />
+                                 Tag="&#xE717;" Content="未接来电" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavDevice" Style="{StaticResource NavButton}"
-                                 Tag="▮" Content="设备" Checked="Nav_Checked" />
+                                 Tag="&#xE964;" Content="设备" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavEsim" Style="{StaticResource NavButton}"
-                                 Tag="▤" Content="eSIM" Checked="Nav_Checked" />
+                                 Tag="&#xE8C7;" Content="eSIM" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavContacts" Style="{StaticResource NavButton}"
-                                 Tag="☰" Content="通讯录" Checked="Nav_Checked" />
+                                 Tag="&#xE716;" Content="通讯录" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}"
-                                 Tag="⚙" Content="设置" Checked="Nav_Checked" />
+                                 Tag="&#xE713;" Content="设置" Checked="Nav_Checked" />
                 </StackPanel>
 
-                <!-- 底部状态 -->
-                <Border Grid.Row="3" Margin="12,0,12,12" Padding="12,9"
-                        Background="{DynamicResource InputBrush}" CornerRadius="8">
+                <!-- 底部连接状态 -->
+                <Border Grid.Row="2" Margin="12,0,12,12" Padding="12,10"
+                        Background="{DynamicResource ControlFillBrush}"
+                        BorderBrush="{DynamicResource StrokeBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="StatusDot" Width="8" Height="8"
                                      Fill="{DynamicResource WarnBrush}"
                                      VerticalAlignment="Center" />
                             <TextBlock x:Name="StatusText" Text="正在连接…"
-                                       FontSize="12" Margin="7,0,0,0"
-                                       Foreground="{DynamicResource TextDimBrush}"
+                                       FontSize="{DynamicResource FontSizeCaption}"
+                                       Margin="8,0,0,0"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <TextBlock x:Name="StatusDetail" Text="" FontSize="10.5"
-                                   Margin="15,3,0,0"
-                                   Foreground="{DynamicResource TextDimBrush}"
+                        <TextBlock x:Name="StatusDetail" Text=""
+                                   FontSize="{DynamicResource FontSizeMicro}"
+                                   Margin="16,3,0,0"
+                                   Foreground="{DynamicResource TextTertiaryBrush}"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
+
+                <!-- 侧栏右边界线：一条 1px 分隔，比整块背景更轻 -->
+                <Border Width="1" HorizontalAlignment="Right"
+                        Background="{DynamicResource DividerBrush}" />
             </Grid>
-        </Border>
 
-        <!-- ═══════════ 内容区 ═══════════ -->
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+            <!-- ═══════════ 内容区 ═══════════ -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-            <!-- 顶栏 -->
-            <Border Grid.Row="0" Padding="24,14,24,12"
-                    BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="0,0,0,1">
-                <Grid>
+                <!-- ── 页头 ── -->
+                <Grid Grid.Row="0" Margin="32,20,32,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -118,606 +187,626 @@
 
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <TextBlock x:Name="PageTitle" Text="消息"
-                                   Style="{StaticResource H1}" />
+                                   Style="{DynamicResource DisplayText}" />
                         <TextBlock x:Name="PageSubtitle" Text=""
-                                   Style="{StaticResource Dim}" Margin="0,2,0,0" />
+                                   Style="{DynamicResource CaptionText}"
+                                   Margin="0,4,0,0" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal"
-                                VerticalAlignment="Center">
-                        <Button x:Name="BtnCallBack" Content="↩ 回拨"
-                                Style="{StaticResource GhostButton}"
+                                VerticalAlignment="Bottom" Margin="16,0,0,4">
+                        <Button x:Name="BtnCallBack" Content="回拨"
+                                Style="{StaticResource StandardButton}"
                                 Margin="0,0,8,0" Click="BtnCallBack_Click"
                                 Visibility="Collapsed" />
                         <Button x:Name="BtnClearCalls" Content="清空记录"
-                                Style="{StaticResource GhostButton}"
+                                Style="{StaticResource SubtleButton}"
                                 Margin="0,0,8,0" Click="BtnClearCalls_Click"
                                 Visibility="Collapsed" />
-                        <Button x:Name="BtnCompose" Content="＋ 写短信"
-                                Style="{StaticResource PrimaryButton}"
-                                Click="BtnCompose_Click" />
                         <Button x:Name="BtnRefresh" Content="刷新"
-                                Style="{StaticResource GhostButton}"
-                                Margin="8,0,0,0" Click="BtnRefresh_Click" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- 页面容器 -->
-            <Grid Grid.Row="1">
-
-                <!-- ═══ 消息页 ═══ -->
-                <Grid x:Name="PageMessages">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <UniformGrid Grid.Row="0" Columns="4" Margin="24,14,24,6">
-                        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
-                            <StackPanel>
-                                <TextBlock Text="总消息" Style="{StaticResource Dim}" />
-                                <TextBlock x:Name="StatTotal" Text="0" FontSize="23"
-                                           FontWeight="Bold" Margin="0,3,0,0"
-                                           Foreground="{DynamicResource TextBrush}" />
+                                Style="{StaticResource SubtleButton}"
+                                Margin="0,0,8,0" Click="BtnRefresh_Click" />
+                        <Button x:Name="BtnCompose" Style="{StaticResource AccentButton}"
+                                Click="BtnCompose_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;"
+                                           FontFamily="{DynamicResource FluentIconFontFamily}"
+                                           FontSize="12" VerticalAlignment="Center"
+                                           Margin="0,0,6,0" />
+                                <TextBlock Text="写短信" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
-                            <StackPanel>
-                                <TextBlock Text="未读" Style="{StaticResource Dim}" />
-                                <TextBlock x:Name="StatUnread" Text="0" FontSize="23"
-                                           FontWeight="Bold" Margin="0,3,0,0"
-                                           Foreground="{DynamicResource AccentBrush}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
-                            <StackPanel>
-                                <TextBlock Text="今日短信" Style="{StaticResource Dim}" />
-                                <TextBlock x:Name="StatToday" Text="0" FontSize="23"
-                                           FontWeight="Bold" Margin="0,3,0,0"
-                                           Foreground="{DynamicResource SmsBrush}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="未接来电" Style="{StaticResource Dim}" />
-                                <TextBlock x:Name="StatMissed" Text="0" FontSize="23"
-                                           FontWeight="Bold" Margin="0,3,0,0"
-                                           Foreground="{DynamicResource ErrBrush}" />
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
-
-                    <ScrollViewer Grid.Row="1" Margin="24,6,24,16"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="MessageList" />
-                    </ScrollViewer>
-
-                    <StackPanel x:Name="EmptyHint" Grid.Row="1"
-                                VerticalAlignment="Center" HorizontalAlignment="Center"
-                                Visibility="Collapsed">
-                        <TextBlock Text="▭" FontSize="42" HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource TextDimBrush}"
-                                   FontFamily="Segoe UI Symbol" />
-                        <TextBlock Text="还没有消息" Margin="0,12,0,0" FontSize="14"
-                                   HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource TextDimBrush}" />
-                        <TextBlock Text="收到短信或未接来电后会显示在这里"
-                                   Margin="0,6,0,0" Style="{StaticResource Dim}"
-                                   HorizontalAlignment="Center" />
+                        </Button>
                     </StackPanel>
                 </Grid>
 
-                <!-- ═══ 未接来电页 ═══ -->
-                <Grid x:Name="PageMissed" Visibility="Collapsed">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+                <!-- ── 页面容器：六个页面同时存在，靠 Visibility 切换 ── -->
+                <Grid Grid.Row="1" Margin="0,0,0,0">
 
-                    <!-- 筛选条 -->
-                    <Border Grid.Row="0" Margin="24,14,24,8" Padding="14,10"
-                            Background="{DynamicResource CardBrush}" CornerRadius="9">
-                        <Grid>
+                    <!-- ═══════════════ 消息页 ═══════════════ -->
+                    <Grid x:Name="PageMessages">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- 概览统计 -->
+                        <UniformGrid Grid.Row="0" Columns="4" Margin="32,18,24,0">
+                            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,0" Padding="16,14">
+                                <StackPanel>
+                                    <TextBlock Text="总消息" Style="{DynamicResource CaptionText}" />
+                                    <TextBlock x:Name="StatTotal" Text="0"
+                                               Style="{DynamicResource StatNumberText}"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,0" Padding="16,14">
+                                <StackPanel>
+                                    <TextBlock Text="未读" Style="{DynamicResource CaptionText}" />
+                                    <TextBlock x:Name="StatUnread" Text="0"
+                                               Style="{DynamicResource StatNumberText}"
+                                               Foreground="{DynamicResource AccentBrush}"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,0" Padding="16,14">
+                                <StackPanel>
+                                    <TextBlock Text="今日短信" Style="{DynamicResource CaptionText}" />
+                                    <TextBlock x:Name="StatToday" Text="0"
+                                               Style="{DynamicResource StatNumberText}"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}" Padding="16,14">
+                                <StackPanel>
+                                    <TextBlock Text="未接来电" Style="{DynamicResource CaptionText}" />
+                                    <TextBlock x:Name="StatMissed" Text="0"
+                                               Style="{DynamicResource StatNumberText}"
+                                               Foreground="{DynamicResource ErrBrush}"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <ScrollViewer Grid.Row="1" Style="{StaticResource FluentScrollViewer}"
+                                      Margin="32,16,24,16">
+                            <StackPanel x:Name="MessageList" />
+                        </ScrollViewer>
+
+                        <ctl:EmptyStateView x:Name="EmptyHint" Grid.Row="1"
+                                            Glyph="&#xE715;"
+                                            Title="还没有消息"
+                                            Description="收到短信或未接来电后会显示在这里"
+                                            Visibility="Collapsed" />
+                    </Grid>
+
+                    <!-- ═══════════════ 未接来电页 ═══════════════ -->
+                    <Grid x:Name="PageMissed" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- 筛选条 -->
+                        <Grid Grid.Row="0" Margin="32,18,24,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                <RadioButton x:Name="MissedFilterAll" Content="全部未接"
+                                <RadioButton x:Name="MissedFilterAll" Content="全部"
+                                             Style="{StaticResource FilterChip}"
                                              GroupName="MissedFilter" IsChecked="True"
-                                             Foreground="{DynamicResource TextBrush}"
                                              Checked="MissedFilter_Checked" />
                                 <RadioButton x:Name="MissedFilterUnread" Content="仅未读"
+                                             Style="{StaticResource FilterChip}"
                                              GroupName="MissedFilter"
-                                             Foreground="{DynamicResource TextBrush}"
-                                             Margin="18,0,0,0"
                                              Checked="MissedFilter_Checked" />
                                 <RadioButton x:Name="MissedFilterToday" Content="今天"
+                                             Style="{StaticResource FilterChip}"
                                              GroupName="MissedFilter"
-                                             Foreground="{DynamicResource TextBrush}"
-                                             Margin="18,0,0,0"
                                              Checked="MissedFilter_Checked" />
                             </StackPanel>
 
                             <TextBlock x:Name="MissedSummary" Grid.Column="1"
-                                       Style="{StaticResource Dim}"
+                                       Style="{DynamicResource CaptionText}"
                                        HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" />
+                                       VerticalAlignment="Center"
+                                       TextWrapping="NoWrap" />
                         </Grid>
-                    </Border>
 
-                    <ScrollViewer x:Name="MissedScroll" Grid.Row="1" Margin="24,4,24,16"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="MissedList" />
-                    </ScrollViewer>
+                        <ScrollViewer x:Name="MissedScroll" Grid.Row="1"
+                                      Style="{StaticResource FluentScrollViewer}"
+                                      Margin="32,14,24,16">
+                            <StackPanel x:Name="MissedList" />
+                        </ScrollViewer>
 
-                    <StackPanel x:Name="MissedEmptyHint" Grid.Row="1"
-                                VerticalAlignment="Center" HorizontalAlignment="Center"
-                                Visibility="Collapsed">
-                        <TextBlock Text="☎" FontSize="42" HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource OkBrush}"
-                                   FontFamily="Segoe UI Symbol" />
-                        <TextBlock Text="没有未接来电" Margin="0,12,0,0" FontSize="14"
-                                   HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource TextDimBrush}" />
-                        <TextBlock Text="有未接来电时会在这里列出，并弹出提醒"
-                                   Margin="0,6,0,0" Style="{StaticResource Dim}"
-                                   HorizontalAlignment="Center" />
-                    </StackPanel>
-                </Grid>
+                        <ctl:EmptyStateView x:Name="MissedEmptyHint" Grid.Row="1"
+                                            Glyph="&#xE717;"
+                                            GlyphForeground="{DynamicResource OkBrush}"
+                                            Title="没有未接来电"
+                                            Description="有未接来电时会在这里列出，并弹出提醒"
+                                            Visibility="Collapsed" />
+                    </Grid>
 
-                <!-- ═══ 设备页 ═══ -->
-                <ScrollViewer x:Name="PageDevice" Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="24,14,24,16">
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="模组信息" Style="{StaticResource H2}"
-                                           Margin="0,0,0,12" />
+                    <!-- ═══════════════ 设备页 ═══════════════ -->
+                    <ScrollViewer x:Name="PageDevice" Visibility="Collapsed"
+                                  Style="{StaticResource FluentScrollViewer}"
+                                  Margin="32,18,24,0">
+                        <StackPanel Margin="0,0,8,16" MaxWidth="760" HorizontalAlignment="Left">
+                            <ctl:SettingCard Header="模组信息" Description="当前连接的 4G 模组与 SIM 卡">
                                 <Grid x:Name="DeviceGrid">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="112" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                 </Grid>
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="卡槽" Style="{StaticResource H2}"
-                                           Margin="0,0,0,12" />
+                            <ctl:SettingCard Header="卡槽" Description="每个卡槽一张卡">
                                 <StackPanel x:Name="SlotList" />
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="操作" Style="{StaticResource H2}"
-                                           Margin="0,0,0,10" />
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="四网扫描" Style="{StaticResource GhostButton}"
-                                            Click="BtnScan_Click" />
-                                    <Button Content="尝试启用语音" Style="{StaticResource GhostButton}"
-                                            Margin="8,0,0,0" Click="BtnVoiceFix_Click" />
+                            <ctl:SettingCard Header="操作" Description="网络扫描与语音能力修复">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="四网扫描"
+                                                Style="{StaticResource StandardButton}"
+                                                Click="BtnScan_Click" />
+                                        <Button Content="尝试启用语音"
+                                                Style="{StaticResource StandardButton}"
+                                                Margin="8,0,0,0" Click="BtnVoiceFix_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="ScanResult"
+                                               Style="{DynamicResource CaptionText}"
+                                               FontFamily="{DynamicResource FluentMonoFontFamily}"
+                                               Margin="0,12,0,0" LineHeight="19" />
                                 </StackPanel>
-                                <TextBlock x:Name="ScanResult" Style="{StaticResource Dim}"
-                                           Margin="0,10,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
+                            </ctl:SettingCard>
+                        </StackPanel>
+                    </ScrollViewer>
 
-                <!-- ═══ eSIM 页 ═══ -->
-                <ScrollViewer x:Name="PageEsim" Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="24,14,24,16">
+                    <!-- ═══════════════ eSIM 页 ═══════════════ -->
+                    <ScrollViewer x:Name="PageEsim" Visibility="Collapsed"
+                                  Style="{StaticResource FluentScrollViewer}"
+                                  Margin="32,18,24,0">
+                        <StackPanel Margin="0,0,8,16" MaxWidth="760" HorizontalAlignment="Left">
 
-                        <Border x:Name="EsimUnsupportedBox" Style="{StaticResource Card}"
-                                Visibility="Collapsed">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="⊘" FontSize="20"
-                                               Foreground="{DynamicResource WarnBrush}"
-                                               FontFamily="Segoe UI Symbol"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="当前不支持 eSIM"
-                                               Style="{StaticResource H2}"
-                                               Margin="10,0,0,0"
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
+                            <ctl:SettingCard x:Name="EsimUnsupportedBox"
+                                             Header="当前不支持 eSIM"
+                                             Description="检测到的结论与原因"
+                                             Visibility="Collapsed">
                                 <TextBlock x:Name="EsimUnsupportedText" Text=""
-                                           Margin="0,10,0,0" TextWrapping="Wrap"
-                                           FontSize="12.5"
-                                           Foreground="{DynamicResource TextDimBrush}" />
-                            </StackPanel>
-                        </Border>
+                                           Style="{DynamicResource CaptionText}"
+                                           LineHeight="21" />
+                            </ctl:SettingCard>
 
-                        <Border x:Name="EsimSupportedBox" Style="{StaticResource Card}"
-                                Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock Text="eUICC 信息" Style="{StaticResource H2}"
-                                           Margin="0,0,0,12" />
+                            <ctl:SettingCard x:Name="EsimSupportedBox"
+                                             Header="eUICC 信息"
+                                             Visibility="Collapsed">
                                 <Grid x:Name="EsimGrid">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="112" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                 </Grid>
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <Border x:Name="EsimProfileBox" Style="{StaticResource Card}"
-                                Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock Text="Profile 列表" Style="{StaticResource H2}"
-                                           Margin="0,0,0,10" />
-                                <StackPanel x:Name="ProfileList" />
-                                <TextBlock x:Name="ProfileEmptyHint"
-                                           Text="还没有读取到 profile"
-                                           Style="{StaticResource Dim}"
-                                           Margin="0,4,0,0" />
-                            </StackPanel>
-                        </Border>
+                            <ctl:SettingCard x:Name="EsimProfileBox"
+                                             Header="Profile 列表"
+                                             Description="卡里已下载的运营商配置"
+                                             Visibility="Collapsed">
+                                <StackPanel>
+                                    <StackPanel x:Name="ProfileList" />
+                                    <TextBlock x:Name="ProfileEmptyHint"
+                                               Text="还没有读取到 profile"
+                                               Style="{DynamicResource CaptionText}"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+                            </ctl:SettingCard>
 
-                        <!-- 检测详情 -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="卡与模组能力" Style="{StaticResource H2}"
-                                           Margin="0,0,0,10" />
+                            <ctl:SettingCard Header="卡与模组能力" Description="逐项检测结果">
                                 <Grid x:Name="EsimDetailGrid">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="132" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                 </Grid>
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="关于 eSIM" Style="{StaticResource H2}"
-                                           Margin="0,0,0,8" />
-                                <TextBlock TextWrapping="Wrap" FontSize="12.5"
-                                           Foreground="{DynamicResource TextDimBrush}"
+                            <ctl:SettingCard Header="关于 eSIM" ContentSpacing="12">
+                                <TextBlock TextWrapping="Wrap"
+                                           Style="{DynamicResource CaptionText}"
+                                           LineHeight="21"
                                            Text="eSIM（eUICC）是可编程 SIM 卡，一张卡里能存多个运营商配置，按需切换。&#x0a;&#x0a;支持需要两个条件：&#x0a;· 模组支持 eUICC 逻辑通道（AT+CCHO / AT+CGLA）—— ML307A 支持&#x0a;· 插入的是 eUICC 卡，卡内要有 ISD-R 应用&#x0a;&#x0a;普通 USIM 卡（手机卡、物联网卡）只有 USIM 应用，没有 ISD-R，所以无法使用 eSIM 功能。" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ═══ 通讯录页 ═══ -->
-                <Grid x:Name="PageContacts" Visibility="Collapsed">
-                    <ScrollViewer Margin="24,14,24,16" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="ContactList" />
+                            </ctl:SettingCard>
+                        </StackPanel>
                     </ScrollViewer>
-                </Grid>
 
-                <!-- ═══ 设置页 ═══ -->
-                <ScrollViewer x:Name="PageSettings" Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="24,14,24,16" MaxWidth="680"
-                                HorizontalAlignment="Left">
+                    <!-- ═══════════════ 通讯录页 ═══════════════ -->
+                    <Grid x:Name="PageContacts" Visibility="Collapsed">
+                        <ScrollViewer Style="{StaticResource FluentScrollViewer}"
+                                      Margin="32,18,24,16">
+                            <StackPanel x:Name="ContactList" />
+                        </ScrollViewer>
+                    </Grid>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="外观主题" Style="{StaticResource H2}"
-                                           Margin="0,0,0,4" />
-                                <TextBlock Text="跟随系统时会自动跟随 Windows 深浅色，不会改动系统本身"
-                                           Style="{StaticResource Dim}" Margin="0,0,0,12" />
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="ThemeSystem" Content="跟随系统"
-                                                 GroupName="Theme" IsChecked="True"
-                                                 Foreground="{DynamicResource TextBrush}"
-                                                 Checked="Theme_Checked" Margin="0,0,20,0" />
-                                    <RadioButton x:Name="ThemeDark" Content="深色"
-                                                 GroupName="Theme"
-                                                 Foreground="{DynamicResource TextBrush}"
-                                                 Checked="Theme_Checked" Margin="0,0,20,0" />
-                                    <RadioButton x:Name="ThemeLight" Content="浅色"
-                                                 GroupName="Theme"
-                                                 Foreground="{DynamicResource TextBrush}"
-                                                 Checked="Theme_Checked" />
+                    <!-- ═══════════════ 设置页 ═══════════════ -->
+                    <ScrollViewer x:Name="PageSettings" Visibility="Collapsed"
+                                  Style="{StaticResource FluentScrollViewer}"
+                                  Margin="32,18,24,0">
+                        <StackPanel Margin="0,0,8,16" MaxWidth="720" HorizontalAlignment="Left">
+
+                            <!-- ── 外观 ── -->
+                            <ctl:SettingCard Header="外观"
+                                             Description="跟随系统时会自动跟随 Windows 深浅色，不会改动系统本身">
+                                <StackPanel>
+                                    <!-- 分段控件：外层胶囊里放三个选项 -->
+                                    <Border Background="{DynamicResource ControlFillBrush}"
+                                            BorderBrush="{DynamicResource StrokeBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="3"
+                                            HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton x:Name="ThemeSystem" Content="跟随系统"
+                                                         Style="{StaticResource SegmentedRadio}"
+                                                         GroupName="Theme" IsChecked="True"
+                                                         Checked="Theme_Checked" />
+                                            <RadioButton x:Name="ThemeDark" Content="深色"
+                                                         Style="{StaticResource SegmentedRadio}"
+                                                         GroupName="Theme"
+                                                         Checked="Theme_Checked" />
+                                            <RadioButton x:Name="ThemeLight" Content="浅色"
+                                                         Style="{StaticResource SegmentedRadio}"
+                                                         GroupName="Theme"
+                                                         Checked="Theme_Checked" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock x:Name="ThemeStatus"
+                                               Style="{DynamicResource CaptionText}"
+                                               Margin="0,12,0,0" />
                                 </StackPanel>
-                                <TextBlock x:Name="ThemeStatus" Style="{StaticResource Dim}"
-                                           Margin="0,10,0,0" />
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="设备名称" Style="{StaticResource H2}"
-                                           Margin="0,0,0,4" />
-                                <TextBlock Text="多设备时用来区分，例如「客厅」「机房」"
-                                           Style="{StaticResource Dim}" Margin="0,0,0,10" />
-                                <TextBox x:Name="TxtDeviceName" Style="{StaticResource Input}" />
-                                <Button Content="保存" Style="{StaticResource PrimaryButton}"
-                                        HorizontalAlignment="Left" Margin="0,10,0,0"
-                                        Click="BtnSaveDeviceName_Click" />
-                            </StackPanel>
-                        </Border>
-
-                        <!-- ═══ 上报中心 ═══ -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="上报中心" Style="{StaticResource H2}"
-                                           Margin="0,0,0,4" />
-                                <TextBlock Text="把短信和来电同步到一台中心服务器，多台设备汇总查看。不填就纯本地使用。"
-                                           Style="{StaticResource Dim}" Margin="0,0,0,12"
-                                           TextWrapping="Wrap" />
-
-                                <CheckBox x:Name="ChkUplinkEnabled"
-                                          Content="启用上报"
-                                          Foreground="{DynamicResource TextBrush}"
-                                          Checked="ChkUplinkEnabled_Changed"
-                                          Unchecked="ChkUplinkEnabled_Changed" />
-
-                                <StackPanel x:Name="UplinkPanel" Margin="0,12,0,0"
-                                            Visibility="Collapsed">
-                                    <TextBlock Text="中心服务端地址" Style="{StaticResource Dim}" />
-                                    <TextBox x:Name="TxtUplinkUrl" Style="{StaticResource Input}"
-                                             Margin="0,6,0,10"
-                                             ToolTip="例如 http://1.2.3.4:8080" />
-
-                                    <TextBlock Text="设备令牌" Style="{StaticResource Dim}" />
-                                    <TextBlock Text="服务端的设备列表里能看到这个令牌"
-                                               Style="{StaticResource Dim}" FontSize="11"
-                                               Margin="0,3,0,0" />
-                                    <TextBox x:Name="TxtUplinkToken" Style="{StaticResource Input}"
-                                             Margin="0,6,0,10" />
-
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Content="测试连接"
-                                                Style="{StaticResource GhostButton}"
-                                                Click="BtnTestUplink_Click" />
-                                        <Button Content="保存"
-                                                Style="{StaticResource PrimaryButton}"
-                                                Margin="8,0,0,0"
-                                                Click="BtnSaveUplink_Click" />
-                                    </StackPanel>
-
-                                    <TextBlock x:Name="UplinkStatusText"
-                                               Style="{StaticResource Dim}"
-                                               Margin="0,10,0,0" TextWrapping="Wrap" />
+                            <!-- ── 设备名称 ── -->
+                            <ctl:SettingCard Header="设备名称"
+                                             Description="多设备时用来区分，例如「客厅」「机房」">
+                                <StackPanel>
+                                    <TextBox x:Name="TxtDeviceName" MaxWidth="360"
+                                             HorizontalAlignment="Left" />
+                                    <Button Content="保存"
+                                            Style="{StaticResource AccentButton}"
+                                            HorizontalAlignment="Left" Margin="0,12,0,0"
+                                            Click="BtnSaveDeviceName_Click" />
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <!-- ═══ 服务端列表 ═══ -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="其他服务端（可选）" Style="{StaticResource H2}" />
-                                        <TextBlock Text="除上面的上报中心外，还可以接涂鸦云或任意 Webhook"
-                                                   Style="{StaticResource Dim}" Margin="0,4,0,0"
-                                                   TextWrapping="Wrap" />
+                            <!-- ── 上报中心 ── -->
+                            <ctl:SettingCard Header="上报中心"
+                                             Description="把短信和来电同步到一台中心服务器，多台设备汇总查看。不填就纯本地使用。">
+                                <StackPanel>
+                                    <CheckBox x:Name="ChkUplinkEnabled"
+                                              Content="启用上报"
+                                              Checked="ChkUplinkEnabled_Changed"
+                                              Unchecked="ChkUplinkEnabled_Changed" />
+
+                                    <StackPanel x:Name="UplinkPanel" Margin="0,16,0,0"
+                                                Visibility="Collapsed">
+                                        <TextBlock Text="中心服务端地址"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,0,0,6" />
+                                        <TextBox x:Name="TxtUplinkUrl" MaxWidth="360"
+                                                 HorizontalAlignment="Left"
+                                                 ToolTip="例如 http://1.2.3.4:8080" />
+
+                                        <TextBlock Text="设备令牌"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,14,0,2" />
+                                        <TextBlock Text="服务端的设备列表里能看到这个令牌"
+                                                   Style="{DynamicResource MicroText}"
+                                                   Margin="0,0,0,6" />
+                                        <TextBox x:Name="TxtUplinkToken" MaxWidth="360"
+                                                 HorizontalAlignment="Left" />
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                            <Button Content="测试连接"
+                                                    Style="{StaticResource StandardButton}"
+                                                    Click="BtnTestUplink_Click" />
+                                            <Button Content="保存"
+                                                    Style="{StaticResource AccentButton}"
+                                                    Margin="8,0,0,0"
+                                                    Click="BtnSaveUplink_Click" />
+                                        </StackPanel>
+
+                                        <TextBlock x:Name="UplinkStatusText"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,12,0,0" LineHeight="19" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="＋ 添加"
-                                            Style="{StaticResource PrimaryButton}"
-                                            VerticalAlignment="Top"
+                                </StackPanel>
+                            </ctl:SettingCard>
+
+                            <!-- ── 其他服务端 ── -->
+                            <ctl:SettingCard Header="其他服务端"
+                                             Description="除上报中心外，还可以接涂鸦云或任意 Webhook">
+                                <ctl:SettingCard.HeaderAction>
+                                    <Button Content="添加"
+                                            Style="{StaticResource StandardButton}"
                                             Click="BtnAddServer_Click" />
-                                </Grid>
+                                </ctl:SettingCard.HeaderAction>
 
-                                <TextBlock x:Name="ServerSummary" Style="{StaticResource Dim}"
-                                           Margin="0,12,0,8" />
+                                <StackPanel>
+                                    <TextBlock x:Name="ServerSummary"
+                                               Style="{DynamicResource CaptionText}"
+                                               Margin="0,0,0,12" />
 
-                                <StackPanel x:Name="ServerList" />
+                                    <StackPanel x:Name="ServerList" />
 
-                                <TextBlock x:Name="ServerEmptyHint"
-                                           Text="还没有配置服务端。不配置也能正常使用，数据只保存在本机。"
-                                           Style="{StaticResource Dim}"
-                                           TextWrapping="Wrap"
-                                           Visibility="Collapsed" />
-                            </StackPanel>
-                        </Border>
+                                    <TextBlock x:Name="ServerEmptyHint"
+                                               Text="还没有配置服务端。不配置也能正常使用，数据只保存在本机。"
+                                               Style="{DynamicResource CaptionText}"
+                                               TextWrapping="Wrap"
+                                               Visibility="Collapsed" />
+                                </StackPanel>
+                            </ctl:SettingCard>
 
-                        <!-- 局域网访问（Web 服务） -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="局域网访问" Style="{StaticResource H2}"
-                                           Margin="0,0,0,4" />
-                                <TextBlock Text="开启后，同一 WiFi 下的手机可以用浏览器查看短信和未接来电"
-                                           Style="{StaticResource Dim}" Margin="0,0,0,12"
-                                           TextWrapping="Wrap" />
+                            <!-- ── 局域网访问 ── -->
+                            <ctl:SettingCard Header="局域网访问"
+                                             Description="开启后，同一 WiFi 下的手机可以用浏览器查看短信和未接来电">
+                                <StackPanel>
+                                    <CheckBox x:Name="ChkWebEnabled"
+                                              Content="启用局域网访问"
+                                              Checked="ChkWebEnabled_Changed"
+                                              Unchecked="ChkWebEnabled_Changed" />
 
-                                <CheckBox x:Name="ChkWebEnabled" Content="启用局域网访问"
-                                          Foreground="{DynamicResource TextBrush}"
-                                          Checked="ChkWebEnabled_Changed"
-                                          Unchecked="ChkWebEnabled_Changed" />
+                                    <StackPanel x:Name="WebSettingsPanel" Margin="0,16,0,0"
+                                                Visibility="Collapsed">
+                                        <TextBlock Text="访问口令（强烈建议设置）"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,0,0,2" />
+                                        <TextBlock Text="不设的话，同网段任何人都能看到你的短信"
+                                                   Style="{DynamicResource MicroText}"
+                                                   Margin="0,0,0,6" />
+                                        <TextBox x:Name="TxtWebCode" MaxWidth="360"
+                                                 HorizontalAlignment="Left" />
 
-                                <StackPanel x:Name="WebSettingsPanel" Margin="0,12,0,0"
-                                            Visibility="Collapsed">
-                                    <TextBlock Text="访问口令（强烈建议设置）"
-                                               Style="{StaticResource Dim}" />
-                                    <TextBlock Text="不设的话，同网段任何人都能看到你的短信"
-                                               Style="{StaticResource Dim}" FontSize="11"
-                                               Margin="0,3,0,0" />
-                                    <TextBox x:Name="TxtWebCode" Style="{StaticResource Input}"
-                                             Margin="0,6,0,10" />
+                                        <TextBlock Text="端口"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,14,0,6" />
+                                        <TextBox x:Name="TxtWebPort" Text="8899"
+                                                 Width="120" MaxWidth="120"
+                                                 HorizontalAlignment="Left" />
 
-                                    <TextBlock Text="端口" Style="{StaticResource Dim}" />
-                                    <TextBox x:Name="TxtWebPort" Style="{StaticResource Input}"
-                                             Margin="0,6,0,10" Text="8899" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                            <Button Content="保存并重启服务"
+                                                    Style="{StaticResource AccentButton}"
+                                                    Click="BtnSaveWeb_Click" />
+                                            <Button Content="在浏览器打开"
+                                                    Style="{StaticResource SubtleButton}"
+                                                    Margin="8,0,0,0"
+                                                    Click="BtnOpenWeb_Click" />
+                                        </StackPanel>
 
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Content="保存并重启服务"
-                                                Style="{StaticResource PrimaryButton}"
-                                                Click="BtnSaveWeb_Click" />
-                                        <Button Content="在浏览器打开"
-                                                Style="{StaticResource GhostButton}"
-                                                Margin="8,0,0,0"
-                                                Click="BtnOpenWeb_Click" />
+                                        <TextBlock x:Name="WebStatusText"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,12,0,0" LineHeight="19" />
+
+                                        <Border Background="{DynamicResource LayerAltBrush}"
+                                                BorderBrush="{DynamicResource StrokeBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="10,7"
+                                                Margin="0,10,0,0"
+                                                HorizontalAlignment="Left">
+                                            <TextBlock x:Name="WebUrlText"
+                                                       Style="{DynamicResource MicroText}"
+                                                       FontFamily="{DynamicResource FluentMonoFontFamily}" />
+                                        </Border>
                                     </StackPanel>
-
-                                    <TextBlock x:Name="WebStatusText" Style="{StaticResource Dim}"
-                                               Margin="0,10,0,0" TextWrapping="Wrap" />
-
-                                    <TextBlock x:Name="WebUrlText" Style="{StaticResource Dim}"
-                                               Margin="0,6,0,0" TextWrapping="Wrap"
-                                               FontFamily="Consolas" />
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="数据" Style="{StaticResource H2}"
-                                           Margin="0,0,0,10" />
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="全部标为已读" Style="{StaticResource GhostButton}"
-                                            Click="BtnMarkAllRead_Click" />
-                                    <Button Content="导出 CSV" Style="{StaticResource GhostButton}"
-                                            Margin="8,0,0,0" Click="BtnExport_Click" />
+                            <!-- ── 数据 ── -->
+                            <ctl:SettingCard Header="数据"
+                                             Description="已读状态与导出">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="全部标为已读"
+                                                Style="{StaticResource StandardButton}"
+                                                Click="BtnMarkAllRead_Click" />
+                                        <Button Content="导出 CSV"
+                                                Style="{StaticResource StandardButton}"
+                                                Margin="8,0,0,0" Click="BtnExport_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="DbPathText"
+                                               Style="{DynamicResource MicroText}"
+                                               Margin="0,12,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock x:Name="DbPathText" Style="{StaticResource Dim}"
-                                           Margin="0,10,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
+                            </ctl:SettingCard>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="关于" Style="{StaticResource H2}"
-                                           Margin="0,0,0,8" />
-                                <TextBlock Text="SMSATBOX v2.3 · 短信 / 未接来电管理"
-                                           Style="{StaticResource Body}" />
-                                <TextBlock Text="直连 ML307A-DSLN 4G 模组，不经过任何中转服务器"
-                                           Style="{StaticResource Dim}" Margin="0,4,0,0" />
+                            <!-- ── 关于 ── -->
+                            <ctl:SettingCard Header="关于" ContentSpacing="10">
+                                <StackPanel>
+                                    <TextBlock Text="SMSATBOX v3 · 短信 / 未接来电管理"
+                                               Style="{DynamicResource BodyText}" />
+                                    <TextBlock Text="直连 ML307A-DSLN 4G 模组，不经过任何中转服务器"
+                                               Style="{DynamicResource CaptionText}"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+                            </ctl:SettingCard>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ═══════════ 无设备遮罩 ═══════════
+                         刻意放在页面容器的最上层、且用不透明背景：
+                         它是兄弟节点而不是子节点，收起时不会在下面的
+                         ScrollViewer 滚动区域留下旧渲染残影。
+                    -->
+                    <Grid x:Name="NoDevicePanel" Background="{DynamicResource AppBackgroundBrush}"
+                          Visibility="Collapsed">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                                    MaxWidth="420" Margin="32">
+                            <Grid Width="72" Height="72" HorizontalAlignment="Center">
+                                <Ellipse Fill="{DynamicResource LayerAltBrush}"
+                                         Stroke="{DynamicResource StrokeBrush}" StrokeThickness="1" />
+                                <TextBlock Text="&#xE964;"
+                                           FontFamily="{DynamicResource FluentIconFontFamily}"
+                                           FontSize="28"
+                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <TextBlock Text="没有检测到设备"
+                                       Style="{DynamicResource TitleText}"
+                                       FontSize="20"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,18,0,0" />
+                            <TextBlock Text="请确认 ML307A 模组已插入 USB 口，并且驱动已安装。"
+                                       Style="{DynamicResource CaptionText}"
+                                       TextAlignment="Center"
+                                       Margin="0,10,0,0" />
+                            <TextBlock x:Name="NoDeviceDetail" Text=""
+                                       Style="{DynamicResource MicroText}"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Margin="0,8,0,0" />
+
+                            <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Center" Margin="0,22,0,0">
+                                <Button Content="重新检测"
+                                        Style="{StaticResource AccentButton}"
+                                        Click="BtnRetryDevice_Click" />
+                                <Button Content="先不管"
+                                        Style="{StaticResource SubtleButton}"
+                                        Margin="8,0,0,0"
+                                        Click="BtnDismissOverlay_Click" />
                             </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
             </Grid>
         </Grid>
 
-        <!-- ═══ 无设备遮罩 ═══
-             放在最外层而不是内容区里：
-             内容区里有 ScrollViewer，遮罩作为它的兄弟节点时，
-             滚动时会把自己的旧渲染混进列表的脏区域，
-             表现为列表上叠着遮罩的文字残影。
-             放到最外层、且用独立的不透明背景，就不会污染下面的页面。
-        -->
-        <Grid x:Name="NoDevicePanel" Grid.Column="1"
-              Visibility="Collapsed"
-              Background="{DynamicResource BgBrush}">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
-                        MaxWidth="420">
-                <TextBlock Text="▯" FontSize="46" HorizontalAlignment="Center"
-                           Foreground="{DynamicResource TextDimBrush}"
-                           FontFamily="Segoe UI Symbol" />
-                <TextBlock Text="没有检测到设备" FontSize="17"
-                           FontWeight="SemiBold" Margin="0,16,0,0"
-                           HorizontalAlignment="Center"
-                           Foreground="{DynamicResource TextBrush}" />
-                <TextBlock Text="请确认 ML307A 模组已插入 USB 口，并且驱动已安装。"
-                           Margin="0,10,0,0" TextWrapping="Wrap"
-                           TextAlignment="Center" FontSize="12.5"
-                           Foreground="{DynamicResource TextDimBrush}" />
-                <TextBlock x:Name="NoDeviceDetail" Text=""
-                           Margin="0,8,0,0" TextWrapping="Wrap"
-                           TextAlignment="Center" FontSize="11.5"
-                           Foreground="{DynamicResource TextDimBrush}" />
-                <Button Content="重新检测" Style="{StaticResource PrimaryButton}"
-                        HorizontalAlignment="Center" Margin="0,22,0,0"
-                        Click="BtnRetryDevice_Click" />
-                <Button Content="先不管，关闭提示"
-                        Style="{StaticResource GhostButton}"
-                        HorizontalAlignment="Center" Margin="0,10,0,0"
-                        Click="BtnDismissOverlay_Click" />
-            </StackPanel>
-        </Grid>
+        <!-- ══════════════════════════════════════════════════
+             服务端编辑器（弹层）
+             ══════════════════════════════════════════════════ -->
+        <Grid x:Name="ServerEditorOverlay" Grid.RowSpan="2"
+              Background="{DynamicResource ScrimBrush}"
+              Visibility="Collapsed">
+            <Border Background="{DynamicResource FlyoutBackgroundBrush}"
+                    BorderBrush="{DynamicResource StrokeStrongBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Width="520" MaxHeight="700"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-        <!-- ═══ 服务端编辑器 ═══ -->
-        <Grid x:Name="ServerEditorOverlay" Grid.ColumnSpan="2"
-              Background="#B0000000" Visibility="Collapsed">
-            <Border Background="{DynamicResource PanelBrush}" CornerRadius="12"
-                    Width="520" VerticalAlignment="Center"
-                    HorizontalAlignment="Center" Padding="24">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="640">
-                    <StackPanel>
-                        <TextBlock x:Name="ServerEditorTitle" Text="添加服务端"
-                                   Style="{StaticResource H1}" Margin="0,0,0,16" />
+                    <!-- 弹层标题 -->
+                    <TextBlock x:Name="ServerEditorTitle" Grid.Row="0"
+                               Text="添加服务端"
+                               Style="{DynamicResource TitleLargeText}"
+                               Margin="24,22,24,0" />
 
-                        <TextBlock Text="类型" Style="{StaticResource Dim}" />
-                        <ComboBox x:Name="ServerKindBox" Margin="0,5,0,12"
-                                  SelectionChanged="ServerKind_Changed"
-                                  SelectedIndex="0">
-                            <ComboBoxItem Content="自建 SMSATBOX 服务端" />
-                            <ComboBoxItem Content="涂鸦云" />
-                            <ComboBoxItem Content="通用 Webhook" />
-                        </ComboBox>
-
-                        <TextBlock Text="名称" Style="{StaticResource Dim}" />
-                        <TextBox x:Name="ServerNameBox" Style="{StaticResource Input}"
-                                 Margin="0,5,0,12"
-                                 ToolTip="例如：家里服务器、涂鸦" />
-
-                        <StackPanel x:Name="UrlFieldBox">
-                            <TextBlock Text="地址" Style="{StaticResource Dim}" />
-                            <TextBox x:Name="ServerUrlBox" Style="{StaticResource Input}"
-                                     Margin="0,5,0,12"
-                                     ToolTip="http://192.168.1.100:8080" />
-                        </StackPanel>
-
-                        <StackPanel x:Name="TokenFieldBox">
-                            <TextBlock Text="Token（可选）" Style="{StaticResource Dim}" />
-                            <TextBox x:Name="ServerTokenBox" Style="{StaticResource Input}"
-                                     Margin="0,5,0,12" />
-                        </StackPanel>
-
-                        <StackPanel x:Name="TuyaFieldsBox" Visibility="Collapsed">
-                            <TextBlock Text="数据中心区域" Style="{StaticResource Dim}" />
-                            <TextBlock Text="AccessID 在哪个区域注册的就必须选哪个，选错会一直鉴权失败"
-                                       Style="{StaticResource Dim}" FontSize="11"
-                                       Margin="0,3,0,0" TextWrapping="Wrap" />
-                            <ComboBox x:Name="TuyaRegionBox" Margin="0,6,0,8"
-                                      SelectionChanged="TuyaRegion_Changed">
-                                <ComboBoxItem Content="中国数据中心（默认）" />
-                                <ComboBoxItem Content="美西数据中心" />
-                                <ComboBoxItem Content="美东数据中心" />
-                                <ComboBoxItem Content="中欧数据中心" />
-                                <ComboBoxItem Content="西欧数据中心" />
-                                <ComboBoxItem Content="印度数据中心" />
-                                <ComboBoxItem Content="自定义 Host" />
+                    <ScrollViewer Grid.Row="1" Style="{StaticResource FluentScrollViewer}"
+                                  Margin="0,16,0,0" MaxHeight="520">
+                        <StackPanel Margin="24,0,24,4">
+                            <TextBlock Text="类型" Style="{DynamicResource CaptionText}"
+                                       Margin="0,0,0,6" />
+                            <ComboBox x:Name="ServerKindBox" Margin="0,0,0,16"
+                                      SelectionChanged="ServerKind_Changed"
+                                      SelectedIndex="0">
+                                <ComboBoxItem Content="自建 SMSATBOX 服务端" />
+                                <ComboBoxItem Content="涂鸦云" />
+                                <ComboBoxItem Content="通用 Webhook" />
                             </ComboBox>
 
-                            <StackPanel x:Name="TuyaCustomHostBox" Visibility="Collapsed">
-                                <TextBlock Text="自定义 Host" Style="{StaticResource Dim}" />
-                                <TextBox x:Name="TuyaHostBox" Style="{StaticResource Input}"
-                                         Margin="0,5,0,10"
-                                         ToolTip="例如 openapi.example.com（可省略 https://）" />
+                            <TextBlock Text="名称" Style="{DynamicResource CaptionText}"
+                                       Margin="0,0,0,6" />
+                            <TextBox x:Name="ServerNameBox" Margin="0,0,0,16"
+                                     ToolTip="例如：家里服务器、涂鸦" />
+
+                            <StackPanel x:Name="UrlFieldBox">
+                                <TextBlock Text="地址" Style="{DynamicResource CaptionText}"
+                                           Margin="0,0,0,6" />
+                                <TextBox x:Name="ServerUrlBox" Margin="0,0,0,16"
+                                         ToolTip="http://192.168.1.100:8080" />
                             </StackPanel>
 
-                            <TextBlock Text="AccessID" Style="{StaticResource Dim}" />
-                            <TextBox x:Name="TuyaIdBox" Style="{StaticResource Input}"
-                                     Margin="0,5,0,10" />
+                            <StackPanel x:Name="TokenFieldBox">
+                                <TextBlock Text="Token（可选）"
+                                           Style="{DynamicResource CaptionText}"
+                                           Margin="0,0,0,6" />
+                                <TextBox x:Name="ServerTokenBox" Margin="0,0,0,16" />
+                            </StackPanel>
 
-                            <TextBlock Text="AccessSecret" Style="{StaticResource Dim}" />
-                            <TextBox x:Name="TuyaSecretBox" Style="{StaticResource Input}"
-                                     Margin="0,5,0,10" />
+                            <StackPanel x:Name="TuyaFieldsBox" Visibility="Collapsed">
+                                <TextBlock Text="数据中心区域"
+                                           Style="{DynamicResource CaptionText}"
+                                           Margin="0,0,0,2" />
+                                <TextBlock Text="AccessID 在哪个区域注册的就必须选哪个，选错会一直鉴权失败"
+                                           Style="{DynamicResource MicroText}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,6" />
+                                <ComboBox x:Name="TuyaRegionBox" Margin="0,0,0,12"
+                                          SelectionChanged="TuyaRegion_Changed">
+                                    <ComboBoxItem Content="中国数据中心（默认）" />
+                                    <ComboBoxItem Content="美西数据中心" />
+                                    <ComboBoxItem Content="美东数据中心" />
+                                    <ComboBoxItem Content="中欧数据中心" />
+                                    <ComboBoxItem Content="西欧数据中心" />
+                                    <ComboBoxItem Content="印度数据中心" />
+                                    <ComboBoxItem Content="自定义 Host" />
+                                </ComboBox>
 
-                            <TextBlock Text="目标设备 ID" Style="{StaticResource Dim}" />
-                            <TextBox x:Name="TuyaDeviceBox" Style="{StaticResource Input}"
-                                     Margin="0,5,0,12" />
+                                <StackPanel x:Name="TuyaCustomHostBox" Visibility="Collapsed">
+                                    <TextBlock Text="自定义 Host"
+                                               Style="{DynamicResource CaptionText}"
+                                               Margin="0,0,0,6" />
+                                    <TextBox x:Name="TuyaHostBox" Margin="0,0,0,12"
+                                             ToolTip="例如 openapi.example.com（可省略 https://）" />
+                                </StackPanel>
+
+                                <TextBlock Text="AccessID"
+                                           Style="{DynamicResource CaptionText}"
+                                           Margin="0,0,0,6" />
+                                <TextBox x:Name="TuyaIdBox" Margin="0,0,0,12" />
+
+                                <TextBlock Text="AccessSecret"
+                                           Style="{DynamicResource CaptionText}"
+                                           Margin="0,0,0,6" />
+                                <TextBox x:Name="TuyaSecretBox" Margin="0,0,0,12" />
+
+                                <TextBlock Text="目标设备 ID"
+                                           Style="{DynamicResource CaptionText}"
+                                           Margin="0,0,0,6" />
+                                <TextBox x:Name="TuyaDeviceBox" Margin="0,0,0,16" />
+                            </StackPanel>
+
+                            <TextBlock Text="自定义请求头（可选，每行 Key: Value）"
+                                       Style="{DynamicResource CaptionText}"
+                                       Margin="0,0,0,6" />
+                            <TextBox x:Name="ServerHeaderBox" Height="64"
+                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Margin="0,0,0,12" />
+
+                            <TextBlock x:Name="ServerEditorHint" Text=""
+                                       Style="{DynamicResource CaptionText}"
+                                       Margin="0,0,0,4" />
                         </StackPanel>
+                    </ScrollViewer>
 
-                        <TextBlock Text="自定义请求头（可选，每行 Key: Value）"
-                                   Style="{StaticResource Dim}" />
-                        <TextBox x:Name="ServerHeaderBox" Style="{StaticResource Input}"
-                                 Margin="0,5,0,10" Height="58"
-                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                 VerticalScrollBarVisibility="Auto" />
-
-                        <TextBlock x:Name="ServerEditorHint" Text=""
-                                   Style="{StaticResource Dim}"
-                                   Margin="0,0,0,14" TextWrapping="Wrap" />
-
+                    <!-- 弹层底部操作条 -->
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}"
+                            BorderThickness="0,1,0,0" Padding="24,14">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -727,54 +816,75 @@
                             </Grid.ColumnDefinitions>
 
                             <Button Grid.Column="0" Content="测试连接"
-                                    Style="{StaticResource GhostButton}"
+                                    Style="{StaticResource SubtleButton}"
                                     Click="BtnTestServer_Click" />
 
                             <Button Grid.Column="2" Content="取消"
-                                    Style="{StaticResource GhostButton}"
-                                    Margin="0,0,10,0"
+                                    Style="{StaticResource StandardButton}"
+                                    Margin="0,0,8,0"
                                     Click="BtnCancelServer_Click" />
 
                             <Button Grid.Column="3" Content="保存"
-                                    Style="{StaticResource PrimaryButton}"
+                                    Style="{StaticResource AccentButton}"
                                     Click="BtnSaveServer_Click" />
                         </Grid>
-                    </StackPanel>
-                </ScrollViewer>
+                    </Border>
+                </Grid>
             </Border>
         </Grid>
 
-        <!-- ═══ 写短信弹层 ═══ -->
-        <Grid x:Name="ComposeOverlay" Grid.ColumnSpan="2"
-              Background="#B0000000" Visibility="Collapsed">
-            <Border Background="{DynamicResource PanelBrush}" CornerRadius="12"
-                    Width="460" VerticalAlignment="Center"
-                    HorizontalAlignment="Center" Padding="24">
-                <StackPanel>
-                    <TextBlock Text="写短信" Style="{StaticResource H1}"
-                               Margin="0,0,0,16" />
+        <!-- ══════════════════════════════════════════════════
+             写短信弹层
+             ══════════════════════════════════════════════════ -->
+        <Grid x:Name="ComposeOverlay" Grid.RowSpan="2"
+              Background="{DynamicResource ScrimBrush}"
+              Visibility="Collapsed">
+            <Border Background="{DynamicResource FlyoutBackgroundBrush}"
+                    BorderBrush="{DynamicResource StrokeStrongBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Width="460"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center">
+                <StackPanel Margin="24,22,24,20">
+                    <TextBlock Text="写短信" Style="{DynamicResource TitleLargeText}" />
 
-                    <TextBlock Text="收件人号码" Style="{StaticResource Dim}" />
-                    <TextBox x:Name="TxtSendTo" Style="{StaticResource Input}"
-                             Margin="0,5,0,12" />
+                    <TextBlock Text="收件人号码"
+                               Style="{DynamicResource CaptionText}"
+                               Margin="0,20,0,6" />
+                    <TextBox x:Name="TxtSendTo" />
 
-                    <TextBlock Text="内容" Style="{StaticResource Dim}" />
-                    <TextBox x:Name="TxtSendBody" Style="{StaticResource Input}"
-                             Margin="0,5,0,5" Height="110"
+                    <TextBlock Text="内容"
+                               Style="{DynamicResource CaptionText}"
+                               Margin="0,16,0,6" />
+                    <TextBox x:Name="TxtSendBody" Height="120"
                              AcceptsReturn="True" TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" />
-                    <TextBlock x:Name="SendHint" Style="{StaticResource Dim}"
-                               Margin="0,0,0,14" />
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="取消" Style="{StaticResource GhostButton}"
+                    <TextBlock x:Name="SendHint"
+                               Style="{DynamicResource CaptionText}"
+                               Margin="0,10,0,0" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                Margin="0,18,0,0">
+                        <Button Content="取消" Style="{StaticResource StandardButton}"
                                 Click="BtnCancelSend_Click" />
                         <Button x:Name="BtnSendNow" Content="发送"
-                                Style="{StaticResource PrimaryButton}"
-                                Margin="10,0,0,0" Click="BtnSendNow_Click" />
+                                Style="{StaticResource AccentButton}"
+                                Margin="8,0,0,0" Click="BtnSendNow_Click" />
                     </StackPanel>
                 </StackPanel>
             </Border>
+        </Grid>
+
+        <!-- ══════════════════════════════════════════════════
+             提示弹层容器（Toast 由代码动态加入）
+             ══════════════════════════════════════════════════ -->
+        <Grid x:Name="ToastLayer" Grid.RowSpan="2" IsHitTestVisible="False">
+            <StackPanel x:Name="ToastHost"
+                        VerticalAlignment="Bottom"
+                        HorizontalAlignment="Right"
+                        Margin="0,0,24,24" />
         </Grid>
     </Grid>
 </Window>

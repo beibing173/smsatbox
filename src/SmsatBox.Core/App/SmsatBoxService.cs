@@ -97,6 +97,17 @@ public sealed class AppSettings
     public int WebSessionMinutes { get; set; } = 720;
 
     /// <summary>
+    /// 卡槽自定义名称。
+    ///
+    /// 键是卡槽 ID 的字符串形式，值是显示名。
+    /// 例如 {"0": "工作号", "1": "私人号"}。
+    ///
+    /// 不配的话 UI 显示「卡槽 1」「卡槽 2」。
+    /// 单卡设备只有一个 "0"。
+    /// </summary>
+    public Dictionary<string, string> SlotNames { get; set; } = new();
+
+    /// <summary>
     /// 主题模式（存在 Core 里，界面层直接复用）。
     /// 默认跟随系统，用户换系统主题时程序自动跟着变。
     /// </summary>
@@ -122,6 +133,12 @@ public sealed class SmsatBoxService : IDisposable
     private readonly ContactBook _contacts = new();
     private readonly UplinkDispatcher _uplinks = new();
     private readonly Server.ServerHub _serverHub = new();
+
+    /// <summary>长短信重组器。分段到齐后才会入库。</summary>
+    private readonly Storage.ConcatAssembler _assembler = new();
+
+    /// <summary>定期清理超时的分段缓存。</summary>
+    private System.Threading.Timer? _concatCleanupTimer;
     private Web.WebServer? _web;
     private Timer? _statusTimer;
     private readonly CallStateMachine _calls;
@@ -370,6 +387,17 @@ public sealed class SmsatBoxService : IDisposable
 
         _reconnectTimer?.Dispose();
         _reconnectTimer = new Timer(_ => ReconnectTick(), null, 15000, 15000);
+
+        // 长短信超时清理：每分钟清一次。
+        // 不清的话，如果某条长短信永久缺段，内存会一直涨。
+        _concatCleanupTimer?.Dispose();
+        _concatCleanupTimer = new Timer(_ =>
+        {
+            if (_disposed) return;
+
+            var n = _assembler.Cleanup();
+            if (n > 0) StatusText?.Invoke($"清理了 {n} 条超时的长短信缓存");
+        }, null, 60000, 60000);
     }
 
     private void ReconnectTick()
@@ -452,25 +480,58 @@ public sealed class SmsatBoxService : IDisposable
     {
         var sms = e.Sms;
 
+        // 长短信重组。
+        //
+        // 模组可能把一条超长短信拆成多个分段陆续上报，
+        // 顺序还可能是乱的。这里先喂给组装器：
+        //   · 单段短信 → 立即返回，正常处理
+        //   · 多段未齐 → 返回 null，先不入库
+        //   · 多段到齐 → 返回合并后的完整消息
+        var assembled = _assembler.Offer(new Pdu.IncomingSms
+        {
+            Sender = sms.Number,
+            Text = sms.Content,
+            ServiceCenter = sms.ServiceCenter,
+            Timestamp = sms.ReceivedAt,
+            ConcatReference = sms.ConcatRef,
+            ConcatTotal = sms.ConcatTotal,
+            ConcatSequence = sms.ConcatSeq,
+            RawHex = sms.RawPdu ?? ""
+        });
+
+        if (assembled is null)
+        {
+            // 分段还没收齐，先不入库。
+            // UI 可以通过 PartProgress 事件显示「接收中 2/3」。
+            StatusText?.Invoke($"长短信接收中 {_assembler.PendingCount} 条待拼合");
+            return;
+        }
+
+        var content = assembled.Text;
+        var receivedAt = assembled.Timestamp;
+
         var record = new MessageRecord
         {
             Kind = MessageKind.Sms,
-            Number = PhoneNumber.Normalize(sms.Number),
-            Content = sms.Content,
-            OccurredAt = sms.ReceivedAt,
+            Number = PhoneNumber.Normalize(assembled.Sender),
+            Content = content,
+            OccurredAt = receivedAt,
             Raw = sms.RawPdu,
-            ConcatRef = sms.ConcatRef,
-            Code = CodeExtractor.Extract(sms.Content),
-            DedupKey = BuildDedupKey(MessageKind.Sms, sms.Number, sms.Content, sms.ReceivedAt)
+            Code = CodeExtractor.Extract(content),
+            DedupKey = BuildDedupKey(MessageKind.Sms, assembled.Sender, content, receivedAt),
+            SlotId = sms.SlotId
         };
 
         // 联系人标记
-        var match = _contacts.Match(sms.Number);
+        var match = _contacts.Match(assembled.Sender);
         if (match is not null) record.ContactName = match.Contact.Name;
 
         // 运营商标记
-        var brand = NumberBrandLookup.Recognize(sms.Number);
+        var brand = NumberBrandLookup.Recognize(assembled.Sender);
         if (brand.Matched) record.CarrierBrand = brand.ShortName;
+
+        // 卡槽名
+        record.SlotName = GetSlotName(record.SlotId);
 
         _store.Insert(record);
 
@@ -783,6 +844,22 @@ public sealed class SmsatBoxService : IDisposable
     public bool Answer() => _modem?.Answer() ?? false;
     public bool HangUp() => _modem?.HangUp() ?? false;
 
+    /// <summary>
+    /// 取卡槽的显示名。
+    ///
+    /// 从设置里的 SlotNames 字典查；没配就返回「卡槽 N」。
+    /// </summary>
+    private string? GetSlotName(int slotId)
+    {
+        var key = slotId.ToString();
+
+        return _settings.SlotNames is not null &&
+               _settings.SlotNames.TryGetValue(key, out var name) &&
+               !string.IsNullOrWhiteSpace(name)
+            ? name
+            : null;
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -791,6 +868,8 @@ public sealed class SmsatBoxService : IDisposable
         try { SaveSettings(); } catch { /* 退出时保存失败不阻塞 */ }
 
         try { _web?.Dispose(); } catch { }
+        _concatCleanupTimer?.Dispose();
+        _assembler.Dispose();
         _reconnectTimer?.Dispose();
         _modem?.Dispose();
         _uplinks.Dispose();
