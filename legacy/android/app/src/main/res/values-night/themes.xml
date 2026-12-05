@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!--
   SMSATBOX · 深色主题覆盖
 
@@ -23,7 +23,7 @@
         <item name="android:navigationBarColor">@color/m3_surface_container</item>
 
         <!-- 动态配色在深色下换用 Dark 覆盖层 -->
-        <item name="dynamicColorThemeOverlay">@style/ThemeOverlay.Material3.DynamicColors.Dark</item>
+        <item name="dynamicColorThemeOverlay">@style/ThemeOverlay.Material3.DynamicColors.DayNight</item>
 
     </style>
 
