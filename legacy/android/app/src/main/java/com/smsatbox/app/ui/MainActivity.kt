@@ -12,7 +12,6 @@ import com.smsatbox.app.Prefs
 import com.smsatbox.app.R
 import com.smsatbox.app.databinding.ActivityMainBinding
 import com.smsatbox.app.notify.Notifier
-import com.google.android.material.color.DynamicColors
 
 /**
  * 主界面：Material 3 底部导航（消息 / 设备 / 设置）。

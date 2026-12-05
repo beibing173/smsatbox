@@ -10,7 +10,7 @@
     <AssemblyName>SMSATBOX</AssemblyName>
     <RootNamespace>SmsatBox.Ui</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>3.0.6</Version>
+    <Version>4.0.0</Version>
     <AssemblyVersion>2.1.0.0</AssemblyVersion>
     <FileVersion>2.1.0.0</FileVersion>
     <Product>SMSATBOX</Product>

@@ -35,15 +35,12 @@ class MessageAdapter(
 
     private val items = ArrayList<Message>()
 
-    /** 提交新数据；用 DiffUtil 简化的「整体替换」保持简单，列表仅百余条 */
+    /** 提交新数据；列表仅百余条，整体替换即可（避免 DiffUtil 的额外复杂度） */
     fun submit(list: List<Message>) {
         items.clear()
         items.addAll(list)
         notifyDataSetChanged()
     }
-
-    /** 当前列表内容（筛选时由 Fragment 读取） */
-    fun current(): List<Message> = items
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemMessageBinding.inflate(

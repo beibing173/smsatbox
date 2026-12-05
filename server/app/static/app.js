@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "3.0.6";
+  const VERSION = "4.0.0";
   const API = "/api/v1";
   const LS_TOKEN = "smsatbox.token";
   const LS_USER = "smsatbox.user";
