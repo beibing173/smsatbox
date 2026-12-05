@@ -29,61 +29,32 @@ public sealed class MessageStore : IDisposable
 
     public string DatabasePath => _conn.DataSource;
 
+    /// <summary>当前 schema 版本，供 UI 显示与备份校验。</summary>
+    public int SchemaVersion
+    {
+        get
+        {
+            lock (_gate) return Migrations.GetVersion(_conn);
+        }
+    }
+
     private void Migrate()
     {
         lock (_gate)
         {
-            using var cmd = _conn.CreateCommand();
-            cmd.CommandText = """
-                PRAGMA journal_mode=WAL;
-                PRAGMA synchronous=NORMAL;
+            // 先开 WAL，性能更好且支持并发读
+            using (var pragma = _conn.CreateCommand())
+            {
+                pragma.CommandText = """
+                    PRAGMA journal_mode=WAL;
+                    PRAGMA synchronous=NORMAL;
+                    PRAGMA foreign_keys=ON;
+                    """;
+                pragma.ExecuteNonQuery();
+            }
 
-                CREATE TABLE IF NOT EXISTS messages (
-                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-                    kind         INTEGER NOT NULL,
-                    number       TEXT    NOT NULL DEFAULT '',
-                    contact_name TEXT,
-                    carrier      TEXT,
-                    content      TEXT    NOT NULL DEFAULT '',
-                    code         TEXT,
-                    occurred_at  TEXT    NOT NULL,
-                    is_read      INTEGER NOT NULL DEFAULT 0,
-                    concat_ref   INTEGER,
-                    raw          TEXT,
-                    call_outcome TEXT,
-                    ring_seconds REAL,
-                    dedup_key    TEXT
-                );
-
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_dedup
-                    ON messages(dedup_key) WHERE dedup_key IS NOT NULL;
-
-                CREATE INDEX IF NOT EXISTS idx_messages_time
-                    ON messages(occurred_at DESC);
-
-                CREATE INDEX IF NOT EXISTS idx_messages_kind
-                    ON messages(kind, occurred_at DESC);
-
-                CREATE TABLE IF NOT EXISTS contacts (
-                    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name       TEXT NOT NULL DEFAULT '',
-                    number     TEXT NOT NULL,
-                    grp        TEXT,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_number
-                    ON contacts(number);
-
-                CREATE TABLE IF NOT EXISTS at_log (
-                    id   INTEGER PRIMARY KEY AUTOINCREMENT,
-                    at   TEXT NOT NULL,
-                    direction TEXT NOT NULL,
-                    ts   TEXT NOT NULL
-                );
-                """;
-            cmd.ExecuteNonQuery();
+            // 按版本执行迁移（建表 + 加字段 + 建索引）
+            Migrations.Apply(_conn);
         }
     }
 
@@ -108,10 +79,12 @@ public sealed class MessageStore : IDisposable
                 INSERT INTO messages
                     (kind, number, contact_name, carrier, content, code,
                      occurred_at, is_read, concat_ref, raw, call_outcome,
-                     ring_seconds, dedup_key)
+                     ring_seconds, dedup_key, slot_id, send_status,
+                     retry_count, last_error, attachments_json, has_rich_media)
                 VALUES
                     ($kind, $number, $contact, $carrier, $content, $code,
-                     $at, $read, $concat, $raw, $outcome, $ring, $dedup);
+                     $at, $read, $concat, $raw, $outcome, $ring, $dedup,
+                     $slot, $sendStatus, $retry, $lastError, $attach, $rich);
                 SELECT last_insert_rowid();
                 """;
 
@@ -128,6 +101,12 @@ public sealed class MessageStore : IDisposable
             cmd.Parameters.AddWithValue("$outcome", (object?)m.CallOutcome ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$ring", (object?)m.RingSeconds ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$dedup", (object?)m.DedupKey ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$slot", m.SlotId);
+            cmd.Parameters.AddWithValue("$sendStatus", (int)m.SendStatus);
+            cmd.Parameters.AddWithValue("$retry", m.RetryCount);
+            cmd.Parameters.AddWithValue("$lastError", (object?)m.LastError ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$attach", (object?)m.AttachmentsJson ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$rich", m.HasRichMedia ? 1 : 0);
 
             var id = Convert.ToInt64(cmd.ExecuteScalar());
             m.Id = id;
@@ -166,7 +145,8 @@ public sealed class MessageStore : IDisposable
             cmd.CommandText = $"""
                 SELECT id, kind, number, contact_name, carrier, content, code,
                        occurred_at, is_read, concat_ref, raw, call_outcome,
-                       ring_seconds, dedup_key
+                       ring_seconds, dedup_key, slot_id, send_status,
+                       retry_count, last_error, attachments_json, has_rich_media
                 FROM messages
                 {clause}
                 ORDER BY occurred_at DESC, id DESC
@@ -187,7 +167,8 @@ public sealed class MessageStore : IDisposable
             cmd.CommandText = """
                 SELECT id, kind, number, contact_name, carrier, content, code,
                        occurred_at, is_read, concat_ref, raw, call_outcome,
-                       ring_seconds, dedup_key
+                       ring_seconds, dedup_key, slot_id, send_status,
+                       retry_count, last_error, attachments_json, has_rich_media
                 FROM messages WHERE id = $id;
                 """;
             cmd.Parameters.AddWithValue("$id", id);
@@ -282,7 +263,8 @@ public sealed class MessageStore : IDisposable
             cmd.CommandText = $"""
                 SELECT id, kind, number, contact_name, carrier, content, code,
                        occurred_at, is_read, concat_ref, raw, call_outcome,
-                       ring_seconds, dedup_key
+                       ring_seconds, dedup_key, slot_id, send_status,
+                       retry_count, last_error, attachments_json, has_rich_media
                 FROM messages
                 WHERE {string.Join(" AND ", where)}
                 ORDER BY occurred_at DESC, id DESC
@@ -448,6 +430,13 @@ public sealed class MessageStore : IDisposable
         var list = new List<MessageRecord>();
         using var r = cmd.ExecuteReader();
 
+        // 列顺序必须与 SELECT 一致：
+        //   0 id, 1 kind, 2 number, 3 contact_name, 4 carrier, 5 content,
+        //   6 code, 7 occurred_at, 8 is_read, 9 concat_ref, 10 raw,
+        //   11 call_outcome, 12 ring_seconds, 13 dedup_key,
+        //   14 slot_id, 15 send_status, 16 retry_count,
+        //   17 last_error, 18 attachments_json, 19 has_rich_media
+
         while (r.Read())
         {
             list.Add(new MessageRecord
@@ -465,7 +454,14 @@ public sealed class MessageStore : IDisposable
                 Raw = r.IsDBNull(10) ? null : r.GetString(10),
                 CallOutcome = r.IsDBNull(11) ? null : r.GetString(11),
                 RingSeconds = r.IsDBNull(12) ? null : r.GetDouble(12),
-                DedupKey = r.IsDBNull(13) ? null : r.GetString(13)
+                DedupKey = r.IsDBNull(13) ? null : r.GetString(13),
+
+                SlotId = r.IsDBNull(14) ? 0 : r.GetInt32(14),
+                SendStatus = r.IsDBNull(15) ? SendStatus.None : (SendStatus)r.GetInt32(15),
+                RetryCount = r.IsDBNull(16) ? 0 : r.GetInt32(16),
+                LastError = r.IsDBNull(17) ? null : r.GetString(17),
+                AttachmentsJson = r.IsDBNull(18) ? null : r.GetString(18),
+                HasRichMedia = !r.IsDBNull(19) && r.GetInt32(19) != 0
             });
         }
 
@@ -474,6 +470,79 @@ public sealed class MessageStore : IDisposable
 
     private static DateTimeOffset ParseTime(string s)
         => DateTimeOffset.TryParse(s, out var t) ? t : DateTimeOffset.Now;
+
+    // ------------------------------------------------------------------ 发送状态
+
+    /// <summary>
+    /// 更新一条外发消息的状态。
+    ///
+    /// 发送失败时同时记下错误原因和重试次数，UI 据此决定是否显示重试按钮。
+    /// </summary>
+    public void UpdateSendStatus(long id, SendStatus status, string? error = null, bool bumpRetry = false)
+    {
+        lock (_gate)
+        {
+            using var cmd = _conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE messages
+                SET send_status = $s,
+                    last_error  = $e,
+                    retry_count = retry_count + $bump
+                WHERE id = $id;
+                """;
+
+            cmd.Parameters.AddWithValue("$s", (int)status);
+            cmd.Parameters.AddWithValue("$e", (object?)error ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$bump", bumpRetry ? 1 : 0);
+            cmd.Parameters.AddWithValue("$id", id);
+
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>查所有可重试的失败消息。</summary>
+    public List<MessageRecord> GetRetryable()
+    {
+        lock (_gate)
+        {
+            using var cmd = _conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT id, kind, number, contact_name, carrier, content, code,
+                       occurred_at, is_read, concat_ref, raw, call_outcome,
+                       ring_seconds, dedup_key, slot_id, send_status,
+                       retry_count, last_error, attachments_json, has_rich_media
+                FROM messages
+                WHERE send_status = $failed AND retry_count < 3
+                ORDER BY occurred_at ASC;
+                """;
+
+            cmd.Parameters.AddWithValue("$failed", (int)SendStatus.Failed);
+            return ReadAll(cmd);
+        }
+    }
+
+    /// <summary>按卡槽查询消息。</summary>
+    public List<MessageRecord> QueryBySlot(int slotId, int limit = 100)
+    {
+        lock (_gate)
+        {
+            using var cmd = _conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT id, kind, number, contact_name, carrier, content, code,
+                       occurred_at, is_read, concat_ref, raw, call_outcome,
+                       ring_seconds, dedup_key, slot_id, send_status,
+                       retry_count, last_error, attachments_json, has_rich_media
+                FROM messages
+                WHERE slot_id = $slot
+                ORDER BY occurred_at DESC, id DESC
+                LIMIT $limit;
+                """;
+
+            cmd.Parameters.AddWithValue("$slot", slotId);
+            cmd.Parameters.AddWithValue("$limit", limit);
+            return ReadAll(cmd);
+        }
+    }
 
     public void Dispose()
     {
