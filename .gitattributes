@@ -1,4 +1,4 @@
-# 默认：文本文件自动检测，检出用 LF
+﻿# 默认：文本文件自动检测，检出用 LF
 * text=auto eol=lf
 
 # Shell 脚本必须 LF
@@ -41,4 +41,9 @@ drivers/** -text -eol
 *.inf binary
 *.cat binary
 *.sys binary
-
+# ---- Android 资源与源码 ----
+# 绝对不允许 BOM。
+# Android 的 XML 解析器读不到 BOM 后面的根元素，
+# 表现为 AAPT 报 "Cannot read field elmName because root is null"。
+*.xml   text eol=lf
+*.kt    text eol=lf

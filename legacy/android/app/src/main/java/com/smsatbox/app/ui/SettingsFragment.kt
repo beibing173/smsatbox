@@ -1,4 +1,4 @@
-﻿package com.smsatbox.app.ui
+package com.smsatbox.app.ui
 
 import android.content.Intent
 import android.os.Bundle

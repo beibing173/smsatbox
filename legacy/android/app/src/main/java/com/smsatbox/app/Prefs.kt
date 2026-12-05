@@ -1,4 +1,4 @@
-﻿package com.smsatbox.app
+package com.smsatbox.app
 
 import android.content.Context
 import android.content.SharedPreferences
