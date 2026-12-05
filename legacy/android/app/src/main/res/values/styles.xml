@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!--
   SMSATBOX · Material Design 3 组件样式
 
@@ -20,25 +20,25 @@
          ================================================================ -->
 
     <!-- 小按钮 / Chip：8dp -->
-    <style name="ShapeAppearance.SMSATBox.Small" parent="">
+    <style name="ShapeAppearance.SMSATBox.Small" parent="ShapeAppearance.Material3.SmallComponent">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">@dimen/corner_small</item>
     </style>
 
     <!-- 通用中等容器（统计块、输入框）：12dp -->
-    <style name="ShapeAppearance.SMSATBox.Medium" parent="">
+    <style name="ShapeAppearance.SMSATBox.Medium" parent="ShapeAppearance.Material3.Corner.Medium">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">@dimen/corner_medium</item>
     </style>
 
     <!-- 卡片：16dp -->
-    <style name="ShapeAppearance.SMSATBox.Card" parent="">
+    <style name="ShapeAppearance.SMSATBox.Card" parent="ShapeAppearance.Material3.Corner.Large">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">@dimen/card_corner_radius</item>
     </style>
 
     <!-- 对话框 / 大容器：28dp -->
-    <style name="ShapeAppearance.SMSATBox.Dialog" parent="">
+    <style name="ShapeAppearance.SMSATBox.Dialog" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">@dimen/corner_extra_large</item>
     </style>
@@ -285,7 +285,7 @@
          ================================================================ -->
 
     <!-- 单行：56dp -->
-    <style name="Widget.SMSATBox.ListRow" parent="">
+    <style name="Widget.SMSATBox.ListRow" parent="Widget.Material3.TextView">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">@dimen/list_item_height_single</item>
         <item name="android:orientation">horizontal</item>
@@ -299,13 +299,13 @@
     </style>
 
     <!-- 双行：72dp -->
-    <style name="Widget.SMSATBox.ListRow.TwoLine">
+    <style name="Widget.SMSATBox.ListRow.TwoLine" parent="Widget.SMSATBox.ListRow">
         <item name="android:layout_height">@dimen/list_item_height_two_line</item>
         <item name="android:minHeight">@dimen/list_item_height_two_line</item>
     </style>
 
     <!-- 不可点击的纯展示行（连接信息） -->
-    <style name="Widget.SMSATBox.ListRow.Static">
+    <style name="Widget.SMSATBox.ListRow.Static" parent="Widget.SMSATBox.ListRow">
         <item name="android:background">@null</item>
         <item name="android:clickable">false</item>
         <item name="android:focusable">false</item>
@@ -327,7 +327,7 @@
     </style>
 
     <!-- 行内图标容器（40dp 圆形底） -->
-    <style name="Widget.SMSATBox.ListIcon">
+    <style name="Widget.SMSATBox.ListIcon" parent="Widget.Material3.TextView">
         <item name="android:layout_width">@dimen/list_icon_container</item>
         <item name="android:layout_height">@dimen/list_icon_container</item>
         <item name="android:layout_marginEnd">@dimen/space_4</item>
@@ -353,7 +353,7 @@
     </style>
 
     <!-- 统计块内部容器 -->
-    <style name="Widget.SMSATBox.StatCellInner" parent="">
+    <style name="Widget.SMSATBox.StatCellInner" parent="Widget.Material3.TextView">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">vertical</item>
@@ -388,7 +388,7 @@
     <!-- ================================================================
          空状态
          ================================================================ -->
-    <style name="Widget.SMSATBox.EmptyState" parent="">
+    <style name="Widget.SMSATBox.EmptyState" parent="Widget.Material3.TextView">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_gravity">center</item>
@@ -403,7 +403,7 @@
          标签（Tag）—— 消息卡片顶部的类型 / 卡槽小标签
          用 tonal 容器色，比旧版的描边小方块更贴 M3
          ================================================================ -->
-    <style name="Widget.SMSATBox.Tag" parent="">
+    <style name="Widget.SMSATBox.Tag" parent="Widget.Material3.TextView">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:paddingStart">@dimen/space_2</item>
@@ -416,19 +416,19 @@
     </style>
 
     <!-- 强调版：用 primary 容器色（卡槽标签） -->
-    <style name="Widget.SMSATBox.Tag.Tonal">
+    <style name="Widget.SMSATBox.Tag.Tonal" parent="Widget.SMSATBox.Tag">
         <item name="android:background">@drawable/bg_tag_tonal</item>
         <item name="android:textColor">?attr/colorOnPrimaryContainer</item>
     </style>
 
     <!-- 成功版（在线状态） -->
-    <style name="Widget.SMSATBox.Tag.Success">
+    <style name="Widget.SMSATBox.Tag.Success" parent="Widget.SMSATBox.Tag">
         <item name="android:background">@drawable/bg_tag_success</item>
         <item name="android:textColor">?attr/colorOnSuccessContainer</item>
     </style>
 
     <!-- 警告版（离线 / 无信号） -->
-    <style name="Widget.SMSATBox.Tag.Warning">
+    <style name="Widget.SMSATBox.Tag.Warning" parent="Widget.SMSATBox.Tag">
         <item name="android:background">@drawable/bg_tag_warning</item>
         <item name="android:textColor">?attr/colorOnWarningContainer</item>
     </style>
