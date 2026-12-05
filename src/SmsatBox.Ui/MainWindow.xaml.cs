@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -137,6 +137,9 @@ public partial class MainWindow : Window
 
         // 服务端列表
         RenderServerList();
+
+        // 彩信配置
+        LoadMmsSettings();
 
         // 上报中心
         LoadUplinkSettings();

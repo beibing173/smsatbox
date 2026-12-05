@@ -1,4 +1,4 @@
-<Window x:Class="SmsatBox.Ui.MainWindow"
+﻿<Window x:Class="SmsatBox.Ui.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -480,6 +480,118 @@
                                             Style="{StaticResource AccentButton}"
                                             HorizontalAlignment="Left" Margin="0,12,0,0"
                                             Click="BtnSaveDeviceName_Click" />
+                                </StackPanel>
+                            </ctl:SettingCard>
+
+                            <!-- ── 彩信 ── -->
+                            <ctl:SettingCard Header="彩信"
+                                             Description="配置 MMSC 地址与彩信体积上限。留空则按 SIM 卡自动匹配运营商配置。"
+                                             ContentSpacing="14">
+                                <StackPanel>
+
+                                    <!-- 自动配置状态 -->
+                                    <Border x:Name="MmsAutoBox"
+                                            Background="{DynamicResource SubtleHoverBrush}"
+                                            CornerRadius="4" Padding="12,10">
+                                        <StackPanel>
+                                            <TextBlock x:Name="MmsAutoTitle"
+                                                       Text="正在检测…"
+                                                       Style="{DynamicResource BodyText}" />
+                                            <TextBlock x:Name="MmsAutoDetail"
+                                                       Text=""
+                                                       Style="{DynamicResource CaptionText}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 体积上限 -->
+                                    <TextBlock Text="彩信体积上限（KB）"
+                                               Style="{DynamicResource CaptionText}"
+                                               Margin="0,14,0,6" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBox x:Name="TxtMmsMaxKb" Grid.Column="0"
+                                                 Width="120"
+                                                 TextChanged="TxtMmsMaxKb_Changed" />
+
+                                        <TextBlock x:Name="MmsMaxHint" Grid.Column="1"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="10,0,0,0"
+                                                   TextWrapping="Wrap" />
+                                    </Grid>
+
+                                    <TextBlock Text="移动/联通通常限制 100KB，电信 300KB。超过运营商限制会被拒收。"
+                                               Style="{DynamicResource CaptionText}"
+                                               Opacity="0.7"
+                                               TextWrapping="Wrap"
+                                               Margin="0,6,0,0" />
+
+                                    <!-- 手动覆盖 -->
+                                    <CheckBox x:Name="ChkMmsManual"
+                                              Content="手动指定 MMSC 与代理"
+                                              Margin="0,16,0,0"
+                                              Checked="ChkMmsManual_Changed"
+                                              Unchecked="ChkMmsManual_Changed" />
+
+                                    <StackPanel x:Name="MmsManualPanel" Margin="0,14,0,0"
+                                                Visibility="Collapsed">
+
+                                        <TextBlock Text="MMSC 地址"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,0,0,6" />
+                                        <TextBox x:Name="TxtMmsMmsc" MaxWidth="420"
+                                                 HorizontalAlignment="Left"
+                                                 ToolTip="例如 http://mmsc.monternet.com" />
+
+                                        <Grid Margin="0,12,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="代理 IP"
+                                                           Style="{DynamicResource CaptionText}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="TxtMmsProxyIp" Width="180"
+                                                         ToolTip="例如 10.0.0.172" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                                <TextBlock Text="端口"
+                                                           Style="{DynamicResource CaptionText}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="TxtMmsProxyPort" Width="100"
+                                                         ToolTip="默认 80" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock Text="彩信 APN"
+                                                   Style="{DynamicResource CaptionText}"
+                                                   Margin="0,12,0,6" />
+                                        <TextBox x:Name="TxtMmsApn" MaxWidth="240"
+                                                 HorizontalAlignment="Left"
+                                                 ToolTip="移动 cmwap / 联通 3gwap / 电信 ctwap" />
+                                    </StackPanel>
+
+                                    <!-- 校验提示 -->
+                                    <TextBlock x:Name="MmsValidationText"
+                                               Style="{DynamicResource CaptionText}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,12,0,0" />
+
+                                    <Button Content="保存彩信设置"
+                                            Style="{DynamicResource PrimaryButton}"
+                                            HorizontalAlignment="Left"
+                                            Margin="0,14,0,0"
+                                            Click="BtnSaveMms_Click" />
                                 </StackPanel>
                             </ctl:SettingCard>
 

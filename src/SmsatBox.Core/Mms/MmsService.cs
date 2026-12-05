@@ -224,6 +224,27 @@ public sealed class MmsService : IDisposable
     /// <summary>当前配置。</summary>
     public MmsServiceOptions Options => _opt;
 
+    /// <summary>
+    /// 热更新配置。
+    ///
+    /// 用户改完彩信设置后调用，不需要重启程序 ——
+    /// 下次收发彩信就用新配置。
+    ///
+    /// 注意：只替换选项，不动正在进行的操作。
+    /// 如果刚好有彩信在发，那次仍然用旧配置完成。
+    /// </summary>
+    public void UpdateOptions(MmsServiceOptions options)
+    {
+        if (options is null) return;
+
+        _opt.MmscUrl = options.MmscUrl;
+        _opt.MaxTotalBytes = options.MaxTotalBytes;
+        _opt.MaxImageSide = options.MaxImageSide;
+        _opt.ImageQuality = options.ImageQuality;
+        _opt.MaxAttachments = options.MaxAttachments;
+        _opt.AttachmentRoot = options.AttachmentRoot;
+    }
+
     /// <summary>MMSC 地址是否已配置。</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_opt.MmscUrl);
 

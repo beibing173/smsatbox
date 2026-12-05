@@ -122,6 +122,32 @@ public sealed class AppSettings
     public bool MmsAutoDownload { get; set; } = true;
 
     /// <summary>
+    /// 彩信体积上限（字节）。
+    ///
+    /// 运营商限制不同（移动/联通通常 100KB，电信 300KB），
+    /// 允许用户手动调。0 表示用默认 300KB。
+    ///
+    /// 发送前 MmsComposer 会按这个值强制压缩图片，
+    /// 超限直接拒绝发送而不是让 MMSC 413 拒收。
+    /// </summary>
+    public int MmsMaxSizeBytes { get; set; }
+
+    /// <summary>
+    /// 手动指定的 MMSC 地址。
+    /// 非空时覆盖自动检测（SIM 卡 / 内置库）的结果。
+    /// </summary>
+    public string? MmsManualMmsc { get; set; }
+
+    /// <summary>手动指定的代理 IP。</summary>
+    public string? MmsManualProxyIp { get; set; }
+
+    /// <summary>手动指定的代理端口，0 表示用默认 80。</summary>
+    public int MmsManualProxyPort { get; set; }
+
+    /// <summary>手动指定的彩信 APN。</summary>
+    public string? MmsManualApn { get; set; }
+
+    /// <summary>
     /// 主题模式（存在 Core 里，界面层直接复用）。
     /// 默认跟随系统，用户换系统主题时程序自动跟着变。
     /// </summary>
@@ -1005,6 +1031,37 @@ public sealed class SmsatBoxService : IDisposable
                !string.IsNullOrWhiteSpace(name)
             ? name
             : null;
+    }
+
+    // ------------------------------------------------------------------ 彩信配置
+
+    /// <summary>当前 AT 通道（供彩信配置界面读 SIM 卡用）。</summary>
+    public Atv.AtChannel? AtChannel => _modem?.Channel;
+
+    /// <summary>
+    /// 把当前的彩信设置应用到 MmsService。
+    ///
+    /// 改完设置后调用，不需要重启程序。
+    /// </summary>
+    public void ApplyMmsSettings()
+    {
+        var mms = _mmsService;
+        if (mms is null) return;
+
+        var maxBytes = _settings.MmsMaxSizeBytes > 0
+            ? _settings.MmsMaxSizeBytes
+            : SmsatBox.Core.Modem.MmsConfigResolver.DefaultSizeBytes;
+
+        mms.UpdateOptions(new Mms.MmsServiceOptions
+        {
+            MmscUrl = _settings.MmscUrl,
+            MaxTotalBytes = maxBytes,
+            AttachmentRoot = mms.Options.AttachmentRoot,
+            MaxImageSide = mms.Options.MaxImageSide,
+            ImageQuality = mms.Options.ImageQuality,
+            MaxAttachments = mms.Options.MaxAttachments,
+            Http = mms.Options.Http
+        });
     }
 
     // ------------------------------------------------------------------ 备份与恢复
