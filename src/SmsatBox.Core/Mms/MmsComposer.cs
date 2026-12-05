@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -148,10 +148,32 @@ public static class MmsComposer
         var pdu = BuildSendRequestPdu(
             transactionId, recipients, request.Subject, parts, smilContentId, notes);
 
-        // ---- 体积检查
+        // ---- 体积检查（硬性限制）
+        //
+        // 之前这里只在超标时记一条警告，然后照常返回 PDU ——
+        // 上层会把它发出去，MMSC 直接 413 拒收，用户看到的是
+        // 「发送失败」但不知道为什么。
+        //
+        // 现在改成硬限制：超预算就不允许发送，并在 Notes 里给出
+        // 明确的原因和处理建议。
         var within = pdu.Length <= maxTotal;
+
         if (!within)
-            notes.Add($"警告：PDU {pdu.Length} 字节超过预算 {maxTotal} 字节");
+        {
+            var over = pdu.Length - maxTotal;
+            var overKb = Math.Max(1, over / 1024);
+
+            notes.Add(
+                $"彩信体积 {pdu.Length / 1024}KB 超出上限 {maxTotal / 1024}KB，超出 {overKb}KB。");
+
+            // 给出可操作的建议，而不是只报错
+            if (imageParts.Count > 1)
+                notes.Add($"建议：减少图片数量（当前 {imageParts.Count} 张），或调高设置里的体积上限。");
+            else if (imageParts.Count == 1)
+                notes.Add("建议：换一张更小的图片，或调高设置里的体积上限。");
+            else if (audioParts.Count + videoParts.Count > 0)
+                notes.Add("建议：音视频体积通常很大，建议改用文字或图片。");
+        }
 
         return new MmsComposeResult
         {

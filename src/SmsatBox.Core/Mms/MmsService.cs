@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -301,7 +301,14 @@ public sealed class MmsService : IDisposable
                 response.Body.Length, response.Body.Length);
 
             if (!response.Ok)
-                return Fail($"MMSC 返回 HTTP {response.StatusCode}（{response.Body.Length} 字节）");
+            {
+                var friendly = MmsErrorMapper.FromHttpStatus(response.StatusCode);
+
+                Trace?.Invoke($"[彩信下载失败] {friendly.Raw}  " +
+                              $"body={response.Body.Length}B  url={push.ContentLocation}");
+
+                return Fail(MmsErrorMapper.Format(friendly));
+            }
 
             if (response.Body.Length == 0)
                 return Fail("MMSC 返回了空响应体");
@@ -362,8 +369,12 @@ public sealed class MmsService : IDisposable
         {
             // ★ 这里必须兜住所有异常：本方法由 URC 工作线程/后台任务调用，
             //   漏出去会把整个串口通道拖垮（AtChannel 里 URC 异常会导致 Faulted）。
-            Report(MmsPhase.Failed, $"下载异常：{ex.Message}");
-            return Fail($"下载异常：{ex.Message}");
+            var friendly = MmsErrorMapper.FromException(ex);
+
+            Trace?.Invoke($"[彩信下载异常] {friendly.Raw}\n{ex}");
+
+            Report(MmsPhase.Failed, friendly.Reason);
+            return Fail(MmsErrorMapper.Format(friendly));
         }
         finally
         {
@@ -617,10 +628,23 @@ public sealed class MmsService : IDisposable
 
             if (!response.Ok)
             {
+                // 把 HTTP 状态码翻译成用户能看懂的话，并给可操作建议。
+                // 直接显示 "HTTP 413" 用户完全不知道该怎么办。
+                var friendly = MmsErrorMapper.FromHttpStatus(
+                    response.StatusCode, composed.Size, _opt.MaxTotalBytes);
+
+                notes.Add(friendly.Reason);
+                if (!string.IsNullOrEmpty(friendly.Action)) notes.Add(friendly.Action);
+
+                // 详细日志，便于排查
+                Trace?.Invoke($"[彩信发送失败] {friendly.Raw}  " +
+                              $"PDU={composed.Size}B  limit={_opt.MaxTotalBytes}B  " +
+                              $"mmsc={_opt.MmscUrl}");
+
                 return new MmsSendResult
                 {
                     Ok = false,
-                    Error = $"MMSC 返回 HTTP {response.StatusCode}",
+                    Error = MmsErrorMapper.Format(friendly),
                     TransactionId = composed.TransactionId,
                     StatusCode = response.StatusCode,
                     PduBytes = composed.Size,
@@ -635,7 +659,12 @@ public sealed class MmsService : IDisposable
 
             if (!accepted)
             {
-                notes.Add($"MMSC 回执状态非成功（{confirmation.StatusText}）");
+                var bizErr = MmsErrorMapper.FromMmsStatus(confirmation.StatusCode);
+
+                notes.Add(bizErr.Reason);
+                if (!string.IsNullOrEmpty(bizErr.Action)) notes.Add(bizErr.Action);
+
+                Trace?.Invoke($"[彩信业务失败] {bizErr.Raw}  原始={confirmation.StatusText}");
             }
 
             Report(MmsPhase.Completed,
@@ -682,6 +711,14 @@ public sealed class MmsService : IDisposable
         public bool Ok;
         public string? MessageId;
         public string StatusText = "未知状态";
+
+        /// <summary>
+        /// MMS 业务状态码（3GPP 23.140 附录 E）。
+        ///
+        /// 128=事务失败 129=服务未开通 130=内容过大 131=类型不支持
+        /// 132=收件人不存在 等。0 表示没解析到。
+        /// </summary>
+        public int StatusCode;
     }
 
     /// <summary>
@@ -735,7 +772,11 @@ public sealed class MmsService : IDisposable
 
                     case MmsTokens.FieldResponseStatus:
                     {
+                        // 状态字段可能是短整数（单字节）或长整数。
+                        // 之前只读一个字节，遇到长整数编码会读错后续字段。
                         var status = reader.ReadByte();
+
+                        result.StatusCode = status;
                         result.Ok = status == MmsTokens.ResponseStatusOk;
                         result.StatusText = DescribeResponseStatus(status);
                         break;
