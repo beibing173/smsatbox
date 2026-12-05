@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using SmsatBox.Core.Call;
 using SmsatBox.Core.Contacts;
@@ -948,6 +948,7 @@ public sealed class SmsatBoxService : IDisposable
             Carrier = snap?.Carrier,
             SignalDbm = snap?.Signal.Dbm ?? 99,
             Online = _modem?.IsReady ?? false,
+            SimStateText = snap?.SimStateText,
             VoiceAvailable = snap?.CanMakeVoiceCall ?? false,
 
             TotalMessages = stats.Total,
@@ -979,7 +980,10 @@ public sealed class SmsatBoxService : IDisposable
                         Outcome = m.CallOutcome,
                         RingSeconds = m.RingSeconds,
                         At = m.OccurredAt.ToString("O"),
-                        IsRead = m.IsRead
+                        IsRead = m.IsRead,
+                        SlotId = m.SlotId,
+                        SlotLabel = m.SlotLabel,
+                        SendStatus = m.SendStatus.ToString()
                     })
                     .ToList();
             },

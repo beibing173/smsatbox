@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace SmsatBox.Core.Web;
 
@@ -15,6 +15,12 @@ public sealed class WebDataProvider
     public string? Carrier { get; init; }
     public int SignalDbm { get; init; } = 99;
     public bool Online { get; init; }
+
+    /// <summary>SIM 状态文字（正常 / 未插卡 / 需要 PIN …）。</summary>
+    public string? SimStateText { get; init; }
+
+    /// <summary>信号强度的友好显示，-99 等异常值显示 —。</summary>
+    public string SignalText => SignalDbm is 99 or -99 or 0 ? "—" : $"{SignalDbm} dBm";
     public bool VoiceAvailable { get; init; }
 
     public int TotalMessages { get; init; }
@@ -50,4 +56,13 @@ public sealed class WebMessage
     public double? RingSeconds { get; set; }
     public string At { get; set; } = "";
     public bool IsRead { get; set; }
+
+    /// <summary>卡槽 ID（单卡设备为 0）。</summary>
+    public int SlotId { get; set; }
+
+    /// <summary>卡槽显示名，如「卡槽 1」或用户自定义的「工作号」。</summary>
+    public string? SlotLabel { get; set; }
+
+    /// <summary>发送状态（仅外发消息有意义）。</summary>
+    public string? SendStatus { get; set; }
 }

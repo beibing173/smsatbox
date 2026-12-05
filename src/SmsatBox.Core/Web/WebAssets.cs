@@ -291,8 +291,22 @@ input:focus{border-color:var(--accent)}
       $('sTotal').textContent = s.total || 0;
       $('sUnread').textContent = s.unread || 0;
       $('sMissed').textContent = s.missed || 0;
-      $('devInfo').textContent = (s.model || '') + ' · ' + (s.carrier || '') +
-        (s.online ? '' : ' · 离线') + (s.signal ? ' · ' + s.signal + 'dBm' : '');
+      $('devInfo').textContent = (function(){
+        // 组装设备状态文字：型号 · 运营商 · 信号 · SIM 状态
+        var parts = [];
+        if (s.model) parts.push(s.model);
+        if (s.carrier) parts.push(s.carrier);
+        if (s.signalText && s.signalText !== '—') parts.push(s.signalText);
+
+        // SIM 异常时优先显示原因，而不是笼统的「离线」
+        if (s.simState && s.simState !== '正常') {
+          parts.push('SIM: ' + s.simState);
+        } else if (!s.online) {
+          parts.push('离线');
+        }
+
+        return parts.join(' · ') || '未知设备';
+      })();
     }).catch(function(){});
 
     var q = '/api/messages?limit=200';

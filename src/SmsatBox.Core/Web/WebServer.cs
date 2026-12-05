@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -259,7 +259,9 @@ public sealed class WebServer : IDisposable
                     model = data.Model,
                     carrier = data.Carrier,
                     signal = data.SignalDbm,
+                    signalText = data.SignalText,
                     online = data.Online,
+                    simState = data.SimStateText,
                     voice = data.VoiceAvailable,
                     total = data.TotalMessages,
                     unread = data.UnreadMessages,
