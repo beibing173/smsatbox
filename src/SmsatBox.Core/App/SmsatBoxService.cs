@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using SmsatBox.Core.Call;
 using SmsatBox.Core.Contacts;
@@ -619,6 +619,15 @@ public sealed class SmsatBoxService : IDisposable
 
         try
         {
+            // _mmsService 在 Start() 里模组就绪后创建。
+            // 理论上收到短信时它一定已存在，但保险起见判空。
+            var mms = _mmsService;
+            if (mms is null)
+            {
+                StatusText?.Invoke("彩信服务未初始化");
+                return;
+            }
+
             var push = Mms.WapPushParser.TryParseFromSmsPdu(sms.RawPdu);
             if (push is null)
             {
@@ -626,7 +635,7 @@ public sealed class SmsatBoxService : IDisposable
                 return;
             }
 
-            var result = await _mmsService.DownloadAsync(push);
+            var result = await mms.DownloadAsync(push);
 
             if (!result.Ok)
             {
