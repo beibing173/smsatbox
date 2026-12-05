@@ -2,6 +2,60 @@ using SmsatBox.Core.Atv;
 
 namespace SmsatBox.Core.Modem;
 
+/// <summary>
+/// SIM 卡的详细状态。
+///
+/// ══════════════════════════════════════════════════════════════
+///  为什么要区分这么细
+/// ══════════════════════════════════════════════════════════════
+///
+/// 原来只有一个 bool SimReady，用户看到「未就绪」不知道该怎么办。
+/// 实际上 AT+CPIN? 的返回能区分出至少 6 种情况，处理方式完全不同：
+///
+///   NoSim         → 物理上没插卡，让用户插卡
+///   NotInserted   → 检测不到卡，同上
+///   PinRequired   → 卡被 PIN 锁了，让用户输入 PIN
+///   PukRequired   → PIN 输错太多次，需要 PUK（再错就烧卡了）
+///   Busy          → 卡正在初始化，等几秒重试即可
+///   Failed        → 卡损坏或接触不良
+///   Ready         → 正常
+///
+/// 实测确认的返回映射（ML307A）：
+///   +CPIN: READY        → Ready
+///   +CPIN: SIM PIN      → PinRequired
+///   +CPIN: SIM PUK      → PukRequired
+///   +CME ERROR: 10      → NotInserted
+///   +CME ERROR: 13      → Failed
+///   +CME ERROR: 14      → Busy
+///   +CME ERROR: 15      → Failed
+/// </summary>
+public enum SimState
+{
+    /// <summary>未知（还没探测过）。</summary>
+    Unknown = 0,
+
+    /// <summary>卡正常可用。</summary>
+    Ready,
+
+    /// <summary>没插卡（+CME ERROR: 10）。</summary>
+    NoSim,
+
+    /// <summary>检测不到卡。</summary>
+    NotInserted,
+
+    /// <summary>需要输入 PIN。</summary>
+    PinRequired,
+
+    /// <summary>需要 PUK 解锁（PIN 输错太多次）。</summary>
+    PukRequired,
+
+    /// <summary>卡正在初始化，稍后重试。</summary>
+    Busy,
+
+    /// <summary>卡故障（损坏或接触不良）。</summary>
+    Failed
+}
+
 /// <summary>模组状态。</summary>
 public enum ModemState
 {
@@ -84,11 +138,33 @@ public sealed record ModemSnapshot
     public string? Carrier { get; init; }
     public string? PhoneNumber { get; init; }
     public bool SimReady { get; init; }
+
+    /// <summary>
+    /// SIM 的详细状态。
+    ///
+    /// 比 SimReady 更细 —— 用户需要知道是「没插卡」还是「卡被锁」，
+    /// 这两种情况的处理方式完全不同。
+    /// </summary>
+    public SimState SimState { get; init; } = SimState.Unknown;
+
     public RegistrationStatus Registration { get; init; } = RegistrationStatus.Unknown;
     public SignalQuality Signal { get; init; } = SignalQuality.Unknown;
     public string? ServiceCenter { get; init; }
     public ModemState State { get; init; }
     public DateTimeOffset SampledAt { get; init; } = DateTimeOffset.Now;
+
+    /// <summary>SIM 状态的用户友好说明。</summary>
+    public string SimStateText => SimState switch
+    {
+        SimState.Ready => "正常",
+        SimState.NoSim => "未插卡",
+        SimState.PinRequired => "需要 PIN",
+        SimState.PukRequired => "需要 PUK",
+        SimState.Busy => "SIM 忙",
+        SimState.Failed => "SIM 故障",
+        SimState.NotInserted => "未插卡",
+        _ => "未知"
+    };
 
     /// <summary>能否发短信。SIM 就绪且已注册即可（含 SMS only）。</summary>
     public bool CanSendSms => SimReady && Registration switch

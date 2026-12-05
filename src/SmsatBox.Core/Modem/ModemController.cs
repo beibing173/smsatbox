@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using SmsatBox.Core.Atv;
 using SmsatBox.Core.Call;
@@ -217,7 +217,11 @@ public sealed class ModemController : IDisposable
         var eid = _at.Send("AT+MEID?", 1500).ValueOf("+MEID");
 
         Report("读取 SIM 状态");
-        var simReady = _at.Send("AT+CPIN?", 1500).Text.Contains("READY");
+        // 用解析器把 AT+CPIN? 的所有已知返回映射成明确状态，
+        // 而不是简单 Contains("READY") —— 用户需要知道是没插卡还是卡被锁了。
+        var simResult = _at.Send("AT+CPIN?", 1500);
+        var simState = SimStateParser.Parse(simResult);
+        var simReady = simState == SimState.Ready;
 
         Report("读取短信中心");
         var smsc = _at.Send("AT+CSCA?", 1500).ValueOf("+CSCA")?.Split(',')[0].Trim('"');
@@ -234,6 +238,7 @@ public sealed class ModemController : IDisposable
             Carrier = quick.SimCarrier?.Name,
             PhoneNumber = ParseCnum(_at.Send("AT+CNUM", 1500)),
             SimReady = simReady,
+            SimState = simState,
             Registration = quick.Registration,
             Signal = quick.Signal,
             ServiceCenter = smsc,
