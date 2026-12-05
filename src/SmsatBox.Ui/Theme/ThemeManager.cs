@@ -144,28 +144,40 @@ public static class Palette
     {
         if (appResources is null) return;
 
-        var dicts = appResources.MergedDictionaries;
+        // ── 为什么不是「换掉 MergedDictionaries 里的那份字典」──
+        //
+        // 试过、不行的做法：找到 Theme/Fluent.xaml 里嵌套的 Colors.Light.xaml，
+        // 把那一项替换成 Colors.Dark.xaml。
+        // 结果是：窗口背景变了，但卡片、文字、侧栏全没变 —— 只有半个主题生效。
+        //
+        // 原因：替换 MergedDictionaries 里的子项只对该字典自己的监听者生效，
+        // 已经解析过的 DynamicResource 引用不会全部被重新求值。
+        // 而且嵌套层里的字典优先级高，改顶层还会被它盖回去。
+        //
+        // 可行做法：把配色表的每个 key **直接写进 Application.Current.Resources**。
+        //　 ResourceDictionary 的索引器赋值会抛出 ResourcesChanged，
+        //  DynamicResource 引用一定会重新解析 —— 这是主题切换唯一可靠的路子。
+        //  顶层 key 的优先级也高于任何 MergedDictionaries，不会被旧的盖住。
+        //
+        // 这样 Colors.Light.xaml / Colors.Dark.xaml 仍然是配色表的唯一来源（可编辑），
+        // 这里只负责把它「展开」到顶层。
 
-        // 找到现有的配色字典（按 Source 文件名判断），没有就插到最前面
-        var index = -1;
-        for (var i = 0; i < dicts.Count; i++)
-        {
-            var src = dicts[i].Source?.OriginalString ?? "";
-            if (src.EndsWith("Colors.Light.xaml", StringComparison.OrdinalIgnoreCase) ||
-                src.EndsWith("Colors.Dark.xaml", StringComparison.OrdinalIgnoreCase))
-            {
-                index = i;
-                break;
-            }
-        }
-
-        var replacement = new ResourceDictionary
+        var source = new ResourceDictionary
         {
             Source = new Uri(dark ? DarkUri : LightUri, UriKind.Relative)
         };
 
-        if (index >= 0) dicts[index] = replacement;
-        else dicts.Insert(0, replacement);
+        foreach (var key in source.Keys)
+        {
+            try
+            {
+                appResources[key] = source[key];
+            }
+            catch
+            {
+                // 个别 key 写不进去不该中断整轮切换
+            }
+        }
 
         _currentDark = dark;
     }
