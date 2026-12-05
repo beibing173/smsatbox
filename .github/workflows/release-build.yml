@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 #  SMSATBOX —— 全平台构建与发布
 #  ------------------------------------------------------------------------------
 #  产物矩阵（对应「全部平铺」的要求）：
@@ -446,14 +446,25 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KS_B64" ]; then
-            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，将使用 debug 签名"
+            echo "::error::未配置 ANDROID_KEYSTORE_BASE64，无法签名 APK"
+            echo "请在仓库 Settings → Secrets 里配置："
+            echo "  ANDROID_KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS"
             echo "signed=false" >> $GITHUB_OUTPUT
-            exit 0
+            exit 1
           fi
 
           mkdir -p legacy/android/keystore
           echo "$KS_B64" | base64 -d > legacy/android/keystore/smsatbox.jks
-          echo "密钥已恢复：$(stat -c%s legacy/android/keystore/smsatbox.jks) 字节"
+
+          SIZE=$(stat -c%s legacy/android/keystore/smsatbox.jks)
+          echo "密钥已恢复：$SIZE 字节"
+
+          # 简单校验：JKS/PKCS12 文件不应小于 1KB
+          if [ "$SIZE" -lt 1024 ]; then
+            echo "::error::密钥文件异常（仅 $SIZE 字节），可能未正确 base64 编码"
+            exit 1
+          fi
+
           echo "signed=true" >> $GITHUB_OUTPUT
 
       - name: 准备 Android SDK
@@ -493,10 +504,6 @@ jobs:
       - name: 重命名
         run: |
           VER="${{ needs.prepare.outputs.version }}"
-          SUFFIX=""
-          if [ "${{ steps.key.outputs.signed }}" != "true" ]; then
-            SUFFIX="-unsigned"
-          fi
 
           mkdir -p dist
           SRC=$(find legacy/android -name "*.apk" -path "*release*" | head -1)
@@ -504,7 +511,17 @@ jobs:
             echo "::error::没找到 APK"
             exit 1
           fi
-          cp "$SRC" "dist/smsatbox-android-$VER$SUFFIX.apk"
+
+          # 命名必须固定为 smsatbox-android-<版本>.apk，不加任何后缀。
+          # 之前签名失败时会加 -unsigned，导致 Release 说明里的链接失效。
+          # 现在签名有问题就直接失败，不发模糊的包。
+          if [ "${{ steps.key.outputs.signed }}" != "true" ]; then
+            echo "::error::签名密钥未配置或还原失败，拒绝发布未签名的 APK"
+            echo "请在 GitHub Secrets 配置 ANDROID_KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD"
+            exit 1
+          fi
+
+          cp "$SRC" "dist/smsatbox-android-$VER.apk"
           ls -lh dist/
 
       - uses: actions/upload-artifact@v4
@@ -624,7 +641,10 @@ jobs:
 
           | 文件 | 说明 |
           | --- | --- |
-          | $(DL smsatbox-android-$VER.apk) | 单个 APK 自动兼容 32/64 位 |
+          | $(DL smsatbox-android-$VER.apk) | **自动兼容所有设备，不用挑** |
+
+          > 这个 APK 是纯 Kotlin 应用，**不含 native 库**（实测 APK 内没有 lib/ 目录）。
+          > 32 位、64 位、ARM、x86 设备都能直接装，不需要按 CPU 架构区分版本。
 
           ### ✅ 校验和
 
