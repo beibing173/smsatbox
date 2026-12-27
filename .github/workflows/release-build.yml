@@ -171,7 +171,8 @@ jobs:
             if (!(Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) { throw "缺少 Windows 产物：$file" }
           }
           $actualVersion = (Get-Item "$bundle/SMSATBOX.exe").VersionInfo.ProductVersion
-          if ($actualVersion -ne $version) { throw "Windows 程序版本为 $actualVersion，预期为 $version" }
+          $expectedVersion = "$version+$buildNumber"
+          if ($actualVersion -ne $expectedVersion) { throw "Windows 程序版本为 $actualVersion，预期为 $expectedVersion" }
 
       - uses: actions/upload-artifact@v4
         with:
