@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 #  SMSATBOX —— 全平台构建与发布
 #  ------------------------------------------------------------------------------
 #  产物矩阵（对应「全部平铺」的要求）：
@@ -19,12 +19,12 @@
 #    · Linux x64 / arm64 / arm
 #
 #  Android 客户端（纯客户端）
-#    · 单个 APK 自动兼容 32/64 位（无 native 代码，不需要拆 ABI）
+#    · 通用 APK（ARM32 / ARM64 / x86_64）
 #
 #  Docker 中心服务端
 #    · amd64 + arm64
 #
-#  版本号：tag 触发用 tag，否则用 csproj 里的版本
+#  版本号：tag 触发用 tag。分支构建分别读取核心和 Android 版本。
 # ==============================================================================
 name: Build & Release
 
@@ -53,6 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      android-version: ${{ steps.ver.outputs.android-version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,14 +62,17 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VER="${GITHUB_REF#refs/tags/v}"
+            ANDROID_VER="$VER"
           else
             VER=$(grep -oP '(?<=<Version>)[^<]+' src/SmsatBox.Core/SmsatBox.Core.csproj | head -1)
+            ANDROID_VER=$(tr -d '\r\n' < versions/android.txt)
           fi
 
           # 兜底
           [ -z "$VER" ] && VER="3.0.2"
 
           echo "version=$VER" >> $GITHUB_OUTPUT
+          echo "android-version=$ANDROID_VER" >> $GITHUB_OUTPUT
           echo "版本：$VER"
 
   test:
@@ -440,89 +444,44 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
       - name: 准备签名密钥
-        id: key
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KS_B64" ]; then
             echo "::error::未配置 ANDROID_KEYSTORE_BASE64，无法签名 APK"
-            echo "请在仓库 Settings → Secrets 里配置："
-            echo "  ANDROID_KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS"
-            echo "signed=false" >> $GITHUB_OUTPUT
             exit 1
           fi
+          umask 077
+          KEY_FILE="$RUNNER_TEMP/smsatbox.jks"
+          printf '%s' "$KS_B64" | base64 -d > "$KEY_FILE"
+          test "$(stat -c%s "$KEY_FILE")" -ge 1024
+          echo "SMSATBOX_KEYSTORE=$KEY_FILE" >> "$GITHUB_ENV"
 
-          mkdir -p legacy/android/keystore
-          echo "$KS_B64" | base64 -d > legacy/android/keystore/smsatbox.jks
-
-          SIZE=$(stat -c%s legacy/android/keystore/smsatbox.jks)
-          echo "密钥已恢复：$SIZE 字节"
-
-          # 简单校验：JKS/PKCS12 文件不应小于 1KB
-          if [ "$SIZE" -lt 1024 ]; then
-            echo "::error::密钥文件异常（仅 $SIZE 字节），可能未正确 base64 编码"
-            exit 1
-          fi
-
-          echo "signed=true" >> $GITHUB_OUTPUT
-
-      - name: 准备 Android SDK
-        run: |
-          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-
-          SDKMGR="$(ls -1 "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n1)"
-          if [ -n "$SDKMGR" ]; then
-            yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
-            "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || \
-              echo "::warning::SDK 组件安装有警告，继续构建"
-          fi
-
-      - name: 缓存 Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('legacy/android/**/*.gradle*') }}
-          restore-keys: gradle-${{ runner.os }}-
-
-      - name: 构建 APK
-        working-directory: legacy/android
+      - name: 构建和打包 APK
+        working-directory: src/SmsatBox.Mobile
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          VERSION: ${{ needs.prepare.outputs.android-version }}
         run: |
-          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip -O /tmp/gradle.zip
-          unzip -q /tmp/gradle.zip -d /opt
-          export PATH="/opt/gradle-8.9/bin:$PATH"
-          gradle :app:assembleRelease --no-daemon --stacktrace
-
-      - name: 重命名
-        run: |
-          VER="${{ needs.prepare.outputs.version }}"
-
-          mkdir -p dist
-          SRC=$(find legacy/android -name "*.apk" -path "*release*" | head -1)
-          if [ -z "$SRC" ]; then
-            echo "::error::没找到 APK"
-            exit 1
-          fi
-
-          # 命名必须固定为 smsatbox-android-<版本>.apk，不加任何后缀。
-          # 之前签名失败时会加 -unsigned，导致 Release 说明里的链接失效。
-          # 现在签名有问题就直接失败，不发模糊的包。
-          if [ "${{ steps.key.outputs.signed }}" != "true" ]; then
-            echo "::error::签名密钥未配置或还原失败，拒绝发布未签名的 APK"
-            echo "请在 GitHub Secrets 配置 ANDROID_KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD"
-            exit 1
-          fi
-
-          cp "$SRC" "dist/smsatbox-android-$VER.apk"
-          ls -lh dist/
+          SEMVER="${VERSION%%-*}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$SEMVER"
+          BUILD_NUMBER=$((10#${MAJOR} * 10000 + 10#${MINOR:-0} * 100 + 10#${PATCH:-0}))
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --release --build-name="$VERSION" --build-number="$BUILD_NUMBER" \
+            --dart-define="SMSATBOX_VERSION=$VERSION"
+          mkdir -p ../../dist
+          cp build/app/outputs/flutter-apk/app-release.apk "../../dist/smsatbox-android-$VERSION.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -564,6 +523,8 @@ jobs:
           sha256sum * > SHA256SUMS.txt
 
       - name: 生成说明
+        env:
+          ANDROID_VERSION: ${{ needs.prepare.outputs.android-version }}
         run: |
           VER="${{ needs.prepare.outputs.version }}"
           REPO="${{ github.repository }}"
@@ -637,7 +598,7 @@ jobs:
             echo ""
             echo "| 文件 | 说明 |"
             echo "| --- | --- |"
-            echo "| $(DL smsatbox-android-$VER.apk) | **单 APK 兼容所有设备，不用挑架构** |"
+            echo "| $(DL smsatbox-android-$ANDROID_VERSION.apk) | **通用 APK（ARM32 / ARM64 / x86_64）** |"
             echo ""
             echo "### ✅ 校验和"
             echo ""
@@ -658,11 +619,11 @@ jobs:
             echo "| --- | --- | --- | --- | --- |"
             echo "| Windows | ✅ x86 | ✅ x64 | ❌ 不存在 | ✅ |"
             echo "| Linux | ❌ .NET 不支持 | ✅ | ✅ | ✅ |"
-            echo "| Android | ✅ 单 APK | ✅ | — | — |"
+            echo "| Android | 仅 ARM32 | ✅ x86_64 | ✅ | ✅ |"
             echo ""
             echo "- **Windows ARM32 不存在这种系统** —— 微软从 Windows RT 之后就没再出过"
             echo "- **Linux x86-32 不支持** —— .NET 8 已移除"
-            echo "- **Android 单个 APK 自动兼容所有架构** —— 实测 APK 内没有 lib/ 目录，纯 Kotlin"
+            echo "- **Android 单个 APK 内含 ARM32、ARM64 和 x86_64 的 Flutter 运行库**"
             echo ""
             echo "</details>"
             echo ""
