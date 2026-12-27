@@ -153,7 +153,14 @@ jobs:
             flutter pub get
             flutter analyze --no-pub
             flutter test --no-pub
-            flutter build windows --release --no-pub "--build-name=$version" "--build-number=$buildNumber" "--dart-define=SMSATBOX_VERSION=$version"
+            $buildLog = Join-Path $env:RUNNER_TEMP 'smsatbox-windows-build.log'
+            try {
+              flutter --verbose build windows --release --no-pub "--build-name=$version" "--build-number=$buildNumber" "--dart-define=SMSATBOX_VERSION=$version" *> $buildLog
+            } catch {
+              Select-String -LiteralPath $buildLog -Pattern 'CMake Error|error |cannot find|does not exist' -Context 1,3 | Select-Object -Last 20
+              Get-Content -LiteralPath $buildLog -Tail 70
+              throw
+            }
             Copy-Item "build/windows/$env:ARCH/runner/Release/*" $bundle -Recurse
             Copy-Item LICENSE "$bundle/LICENSE-Prism-UI.txt"
           } finally {
