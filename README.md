@@ -42,6 +42,13 @@
 
 程序会自动识别模组并连接。看到「已连接」就可以用了。
 
+### Android
+
+Android 客户端使用 Flutter 和 [Prism UI](https://github.com/chen08209/prism_ui)。
+在客户端填写中心服务端地址并用账号密码或访问令牌登录，也可以连接启用了局域网访问的 Windows/Linux 服务端。
+
+移动端源码在 `src/SmsatBox.Mobile/`。构建和签名见 [Android 开发说明](src/SmsatBox.Mobile/README.md)。
+
 ### Linux
 
 ```bash
@@ -94,6 +101,7 @@ docker run -d --name smsatbox-server --restart unless-stopped \
 src/
   SmsatBox.Core/       跨平台核心库（AT 引擎、PDU 编解码、存储、上报）
   SmsatBox.Ui/         Windows 桌面端（WPF）
+  SmsatBox.Mobile/     Android 客户端（Flutter / Prism UI）
   SmsatBox.Daemon/     Linux / Docker 端（模组 + Web）
   SmsatBox.Reporter/   上报端（只上报）
   SmsatBox.Cli/        命令行工具
@@ -101,7 +109,7 @@ server/                中心服务端（FastAPI，可选部署）
 docker/                Docker 镜像与 compose
 docs/                  文档
 tests/                 自动化测试
-legacy/                旧架构存档（ESP32 / Android / 旧 Windows）
+legacy/                旧架构存档（ESP32 / 旧 Windows）
 ```
 
 ---
@@ -189,7 +197,7 @@ dotnet run --project tests/SmsatBox.Test -c Release
 
 ## 旧版本
 
-`legacy/` 目录存放旧架构代码（ESP32 硬件端 + Android + 旧 Windows 客户端），仅作存档，不再维护。
+`legacy/` 目录存放旧架构代码（ESP32 硬件端 + 旧 Windows 客户端），仅作存档，不再维护。
 
 如果你需要旧版，可以从 [Releases](https://github.com/beibing173/smsatbox/releases) 下载历史版本。
 
@@ -197,7 +205,7 @@ dotnet run --project tests/SmsatBox.Test -c Release
 
 ## 许可证
 
-[MIT](LICENSE)
+核心和服务端使用 [MIT](LICENSE)。Prism UI Android 客户端使用 [GPL-3.0](src/SmsatBox.Mobile/LICENSE)。
 
 `drivers/` 下的模组驱动与官方文档版权归中移物联网所有，不适用 MIT 许可。
 详见 [THIRD-PARTY.md](THIRD-PARTY.md)。
