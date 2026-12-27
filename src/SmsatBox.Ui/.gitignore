@@ -1,0 +1,8 @@
+.dart_tool/
+.flutter-plugins-dependencies
+.metadata
+build/
+windows/flutter/ephemeral/
+.flutter-plugins
+windows/flutter/generated_plugin_registrant.*
+windows/flutter/generated_plugins.cmake

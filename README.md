@@ -38,9 +38,11 @@
 
 ### Windows
 
-下载 `smsatbox-windows-*.zip`，解压双击 `SMSATBOX.exe`。
+选择 x64 或 ARM64 安装包，也可以下载对应的 `smsatbox-windows-*.zip`，解压后双击 `SMSATBOX.exe`。
 
 程序会自动识别模组并连接。看到「已连接」就可以用了。
+
+桌面端使用 Flutter 和 Prism UI，构建见 [Windows 开发说明](src/SmsatBox.Ui/README.md)。
 
 ### Android
 
@@ -100,7 +102,8 @@ docker run -d --name smsatbox-server --restart unless-stopped \
 ```
 src/
   SmsatBox.Core/       跨平台核心库（AT 引擎、PDU 编解码、存储、上报）
-  SmsatBox.Ui/         Windows 桌面端（WPF）
+  SmsatBox.Ui/         Windows 桌面端（Flutter / Prism UI）
+  SmsatBox.DesktopHost/ Windows 桌面后台（.NET）
   SmsatBox.Mobile/     Android 客户端（Flutter / Prism UI）
   SmsatBox.Daemon/     Linux / Docker 端（模组 + Web）
   SmsatBox.Reporter/   上报端（只上报）
@@ -134,7 +137,7 @@ legacy/                旧架构存档（ESP32 / 旧 Windows）
                         ML307A 模组
 ```
 
-**中心服务端是完全可选的。** 不配置就是纯本地工具，一个字节都不往外发。
+中心服务端是可选的。短信和来电可以保存在本机，也可以配置上报。
 
 ---
 
@@ -143,7 +146,7 @@ legacy/                旧架构存档（ESP32 / 旧 Windows）
 | 部分 | 技术 |
 | --- | --- |
 | 核心库 | C# / .NET 8（跨平台，不依赖 Windows API） |
-| Windows 端 | WPF |
+| Windows 端 | Flutter / Prism UI + .NET 8 桌面后台 |
 | Linux / Docker 端 | .NET 8 控制台 + 内置 HTTP 服务 |
 | 中心服务端 | Python / FastAPI + SQLite |
 
@@ -205,7 +208,7 @@ dotnet run --project tests/SmsatBox.Test -c Release
 
 ## 许可证
 
-核心和服务端使用 [MIT](LICENSE)。Prism UI Android 客户端使用 [GPL-3.0](src/SmsatBox.Mobile/LICENSE)。
+核心和服务端使用 [MIT](LICENSE)。Prism UI [Windows 桌面端](src/SmsatBox.Ui/LICENSE)和 [Android 客户端](src/SmsatBox.Mobile/LICENSE)使用 GPL-3.0。
 
 `drivers/` 下的模组驱动与官方文档版权归中移物联网所有，不适用 MIT 许可。
 详见 [THIRD-PARTY.md](THIRD-PARTY.md)。

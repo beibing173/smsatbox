@@ -19,7 +19,7 @@
       ┌───────▼──────┐ ┌───────▼──────┐ ┌──────▼───────┐
       │ Windows 完整端│ │ Linux 完整端 │ │  上报端(xN)   │
       │ 直连模组      │ │ 直连模组     │ │ 只上报        │
-      │ WPF 界面      │ │ Web 界面     │ │ 无界面        │
+      │ Prism UI      │ │ Web 界面     │ │ 无界面        │
       │ 端口默认关    │ │ 端口默认开   │ │ 无端口        │
       └──────────────┘ └──────────────┘ └──────────────┘
 ```
@@ -28,7 +28,7 @@
 
 | 形态 | 直连模组 | 界面 | 开放端口 | 上报中心 |
 | --- | --- | --- | --- | --- |
-| **A. Windows 完整端** | ✅ | WPF | ⚠️ 默认关，可手动开 | ✅ 可选 |
+| **A. Windows 完整端** | ✅ | Flutter / Prism UI | ⚠️ 默认关，可手动开 | ✅ 可选 |
 | **B. Linux 完整端** | ✅ | Web | ✅ 默认开 | ✅ 可选 |
 | **C. Docker 服务端** | ❌ | Web | ✅ 默认开 | 它就是中心 |
 | **D. 上报端** | ✅ | 无 | 无 | ✅ 必填 |
@@ -82,7 +82,8 @@ B 和 C 用**同一份代码**，区别只是跑在宿主机还是容器里。
 | 项目 | 路径 | 说明 |
 | --- | --- | --- |
 | 核心库 | `src/SmsatBox.Core/` | 跨平台，AT/PDU/存储/Web/服务端连接 |
-| Windows 客户端 | `src/SmsatBox.Ui/` | WPF，六页界面 |
+| Windows 客户端 | `src/SmsatBox.Ui/` | Flutter / Prism UI，六页界面 |
+| Windows 后台 | `src/SmsatBox.DesktopHost/` | .NET，复用模组、数据库和局域网服务 |
 | Daemon | `src/SmsatBox.Daemon/` | Linux/Docker 端，模组 + Web |
 | 上报端 | `src/SmsatBox.Reporter/` | 只上报，最小部署 |
 | CLI | `src/SmsatBox.Cli/` | 命令行工具 |

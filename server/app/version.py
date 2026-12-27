@@ -4,7 +4,7 @@
 CI 会读取本文件中的 VERSION 作为 Docker 镜像 Tag 与发布版本号。
 """
 
-VERSION = "4.1.0"
-BUILD_DATE = "2026-12-05"
+VERSION = "4.2.0"
+BUILD_DATE = "2026-12-27"
 PRODUCT = "SMSATBOX"
 API_PREFIX = "/api/v1"

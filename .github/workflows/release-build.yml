@@ -3,11 +3,9 @@
 #  ------------------------------------------------------------------------------
 #  产物矩阵（对应「全部平铺」的要求）：
 #
-#  Windows 服务端（含客户端功能）
-#    · win-x64     64 位主流
-#    · win-x86     32 位老机器
-#    · win-arm64   ARM64 设备
-#    · 安装包       上述三种各一个 setup.exe
+#  Windows 服务端（Flutter / Prism UI）
+#    · win-x64 / win-arm64
+#    · 每种架构各提供绿色版和安装包
 #
 #  Linux 服务端（含客户端功能）
 #    · linux-x64   64 位
@@ -95,102 +93,126 @@ jobs:
         run: dotnet run --project tests/SmsatBox.Test -c Release --no-build -- --no-hw
 
   # ---------------------------------------------------------------------------
-  # 1) Windows 服务端：三架构 + 安装包
+  # 1) Windows 服务端：Flutter 窗口和自包含 .NET 后台
   # ---------------------------------------------------------------------------
   build-windows:
-    name: Windows 服务端
+    name: Windows 服务端 (${{ matrix.arch }})
     needs: [prepare, test]
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    env:
+      FLUTTER_HOST_ARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - uses: subosito/flutter-action@v2
+        if: matrix.arch == 'x64'
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
+      - name: 安装 ARM64 Flutter SDK
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter-arm64'
+          git -c core.longpaths=true clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $sdk 'bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: 构建并测试桌面客户端
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $rid = "win-$env:ARCH"
+          $version = $env:VERSION
+          $major, $minor, $patch = ($version -split '[-+]')[0].Split('.')
+          $buildNumber = [int]$major * 10000 + [int]$minor * 100 + [int]$patch
+          $bundle = Join-Path $PWD "dist/windows-$env:ARCH"
+
+          dotnet publish src/SmsatBox.DesktopHost -c Release -r $rid --self-contained "-p:Version=$version" -o "$bundle/desktop_host"
+          $env:SMSATBOX_TEST_HOST = Join-Path $bundle 'desktop_host/SmsatBox.DesktopHost.exe'
+
+          Push-Location src/SmsatBox.Ui
+          try {
+            flutter --version
+            flutter pub get
+            flutter analyze --no-pub
+            flutter test --no-pub
+            flutter build windows --release --no-pub "--build-name=$version" "--build-number=$buildNumber" "--dart-define=SMSATBOX_VERSION=$version"
+            Copy-Item "build/windows/$env:ARCH/runner/Release/*" $bundle -Recurse
+            Copy-Item LICENSE "$bundle/LICENSE-Prism-UI.txt"
+          } finally {
+            Pop-Location
+          }
+
+          foreach ($file in @('SMSATBOX.exe', 'flutter_windows.dll', 'data/app.so', 'data/icudtl.dat', 'desktop_host/SmsatBox.DesktopHost.exe')) {
+            if (!(Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) { throw "缺少 Windows 产物：$file" }
+          }
+          $actualVersion = (Get-Item "$bundle/SMSATBOX.exe").VersionInfo.ProductVersion
+          if ($actualVersion -ne $version) { throw "Windows 程序版本为 $actualVersion，预期为 $version" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bundle-${{ matrix.arch }}
+          path: dist/windows-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  package-windows:
+    name: Windows 绿色版与安装包
+    needs: [prepare, build-windows]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-bundle-*
+          path: dist/exe
+
       - name: 安装 Inno Setup
+        shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          echo "C:\Program Files (x86)\Inno Setup 6" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: 构建三个架构
+      - name: 打包绿色版和安装版
         shell: pwsh
         run: |
-          $ver = "${{ needs.prepare.outputs.version }}"
-
-          foreach ($arch in @("win-x64", "win-x86", "win-arm64")) {
-            Write-Host "=== 构建 $arch ==="
-
-            dotnet publish src/SmsatBox.Ui/SmsatBox.Ui.csproj `
-              -c Release -r $arch --self-contained true `
-              -p:PublishSingleFile=true `
-              -p:EnableCompressionInSingleFile=true `
-              -p:PublishTrimmed=false `
-              -p:Version=$ver `
-              -p:AssemblyVersion="$ver.0" `
-              -p:FileVersion="$ver.0" `
-              -o "dist/exe/$arch"
-
-            if (-not (Test-Path "dist/exe/$arch/SMSATBOX.exe")) {
-              Write-Error "$arch 没有产出 SMSATBOX.exe"
-              exit 1
-            }
-
-            $size = [math]::Round((Get-Item "dist/exe/$arch/SMSATBOX.exe").Length / 1MB, 1)
-            Write-Host "$arch -> $size MB"
-          }
-
-      - name: 打包绿色版
-        shell: pwsh
-        run: |
-          $ver = "${{ needs.prepare.outputs.version }}"
-
-          foreach ($arch in @("win-x64", "win-x86", "win-arm64")) {
-            $suffix = if ($arch -eq "win-x64") { "" } else { "-" + ($arch -replace "win-","") }
-            $out = "dist/pack/smsatbox-windows-$ver$suffix"
-
-            New-Item -ItemType Directory -Force -Path $out | Out-Null
-            Copy-Item "dist/exe/$arch/*" $out -Recurse
-            Copy-Item "docs/使用说明.md" $out -ErrorAction SilentlyContinue
-            Copy-Item "docs/架构说明.md" $out -ErrorAction SilentlyContinue
-
-            Compress-Archive -Path "$out/*" `
-              -DestinationPath "dist/smsatbox-windows-$ver$suffix.zip" -Force
-
-            Get-Item "dist/smsatbox-windows-$ver$suffix.zip" |
-              Select-Object @{N='Name';E={$_.Name}}, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}
-          }
-
-      - name: 生成安装包
-        shell: pwsh
-        run: |
-          $ver = "${{ needs.prepare.outputs.version }}"
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:VERSION
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-
-          if (-not (Test-Path $iscc)) {
-            Write-Error "找不到 Inno Setup"
-            exit 1
-          }
-
-          foreach ($arch in @("win-x64", "win-x86", "win-arm64")) {
-            $suffix = if ($arch -eq "win-x64") { "" } else { "-" + ($arch -replace "win-","") }
-            $archAllowed = switch ($arch) {
-              "win-x64"   { "x64compatible" }
-              "win-x86"   { "x86compatible" }
-              "win-arm64" { "arm64" }
-            }
-            $install64 = if ($arch -eq "win-x64") { "x64compatible" } else { "" }
-
-            # 路径以 installer/ 为基准，所以是 ..\dist\exe\<arch>
+          if (!(Test-Path -LiteralPath $iscc)) { throw "找不到 Inno Setup" }
+          foreach ($arch in @("x64", "arm64")) {
+            $suffix = if ($arch -eq 'x64') { '' } else { '-arm64' }
+            $architecture = if ($arch -eq 'x64') { 'x64compatible' } else { 'arm64' }
+            $bundle = "dist/exe/windows-bundle-$arch"
+            Copy-Item "docs/使用说明.md", "docs/架构说明.md" $bundle
+            Compress-Archive -Path "$bundle/*" -DestinationPath "dist/smsatbox-windows-$ver$suffix.zip"
             & $iscc `
               "/DMyAppVersion=$ver" `
-              "/DMySourceDir=..\dist\exe\$arch" `
+              "/DMySourceDir=..\dist\exe\windows-bundle-$arch" `
               "/DMyOutputBaseFilename=smsatbox-setup-$ver$suffix" `
-              "/DMyArchitecturesAllowed=$archAllowed" `
-              "/DMyArchitecturesInstallIn64BitMode=$install64" `
+              "/DMyArchitecturesAllowed=$architecture" `
+              "/DMyArchitecturesInstallIn64BitMode=$architecture" `
               "installer\smsatbox.iss"
-
-            if ($LASTEXITCODE -ne 0) { Write-Error "安装包 $arch 构建失败"; exit 1 }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
       - uses: actions/upload-artifact@v4
@@ -199,6 +221,7 @@ jobs:
           path: |
             dist/smsatbox-windows-*.zip
             dist/smsatbox-setup-*.exe
+          if-no-files-found: error
           retention-days: 7
 
   # ---------------------------------------------------------------------------
@@ -494,7 +517,7 @@ jobs:
   # ---------------------------------------------------------------------------
   release:
     name: 发布
-    needs: [prepare, build-windows, build-linux, build-reporter-linux, build-reporter-windows, build-android]
+    needs: [prepare, package-windows, build-linux, build-reporter-linux, build-reporter-windows, build-android]
     if: |
       startsWith(github.ref, 'refs/tags/v') ||
       github.event.inputs.force_release == 'true'
@@ -507,14 +530,35 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: '!windows-bundle-*'
           merge-multiple: true
 
       - name: 整理
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ANDROID_VERSION: ${{ needs.prepare.outputs.android-version }}
         run: |
           mkdir -p release
-          # 注意 *.exe 是安装包，也要收进来
-          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' -o -name '*.exe' \) \
-            -exec cp {} release/ \;
+          files=(
+            "smsatbox-setup-$VERSION.exe" "smsatbox-windows-$VERSION.zip"
+            "smsatbox-setup-$VERSION-arm64.exe" "smsatbox-windows-$VERSION-arm64.zip"
+            "smsatbox-android-$ANDROID_VERSION.apk"
+          )
+          for arch in amd64 arm64 arm32; do
+            files+=("smsatbox-linux-$VERSION-$arch.tar.gz" "smsatbox-reporter-$VERSION-$arch.tar.gz")
+          done
+          for arch in x64 x86 arm64; do
+            suffix="-$arch"
+            if [[ "$arch" == "x64" ]]; then suffix=""; fi
+            files+=("smsatbox-reporter-windows-$VERSION-$arch.zip" "smsatbox-reporter-setup-$VERSION$suffix.exe")
+          done
+          for file in "${files[@]}"; do
+            if [[ ! -s "artifacts/$file" ]]; then
+              echo "::error::缺少发布产物 $file"
+              exit 1
+            fi
+            cp "artifacts/$file" release/
+          done
           ls -lh release/
 
       - name: 校验和
@@ -572,7 +616,6 @@ jobs:
             echo "| 架构 | 安装包（推荐） | 绿色版 |"
             echo "| --- | --- | --- |"
             echo "| **64 位** 绝大多数电脑 | $(DL smsatbox-setup-$VER.exe) | $(DL smsatbox-windows-$VER.zip) |"
-            echo "| **32 位** 老电脑 | $(DL smsatbox-setup-$VER-x86.exe) | $(DL smsatbox-windows-$VER-x86.zip) |"
             echo "| **ARM64** Surface Pro X 等 | $(DL smsatbox-setup-$VER-arm64.exe) | $(DL smsatbox-windows-$VER-arm64.zip) |"
             echo ""
             echo "### 🐧 Linux 服务端（含客户端界面）"
@@ -617,11 +660,11 @@ jobs:
             echo ""
             echo "| | 32 位 | 64 位 | ARM32 | ARM64 |"
             echo "| --- | --- | --- | --- | --- |"
-            echo "| Windows | ✅ x86 | ✅ x64 | ❌ 不存在 | ✅ |"
+            echo "| Windows 桌面端 | — | ✅ x64 | — | ✅ |"
             echo "| Linux | ❌ .NET 不支持 | ✅ | ✅ | ✅ |"
             echo "| Android | 仅 ARM32 | ✅ x86_64 | ✅ | ✅ |"
             echo ""
-            echo "- **Windows ARM32 不存在这种系统** —— 微软从 Windows RT 之后就没再出过"
+            echo "- **Windows 桌面端使用 Flutter，支持 x64 和 ARM64。Windows 上报端仍提供 x86 安装包。**"
             echo "- **Linux x86-32 不支持** —— .NET 8 已移除"
             echo "- **Android 单个 APK 内含 ARM32、ARM64 和 x86_64 的 Flutter 运行库**"
             echo ""
@@ -668,12 +711,16 @@ jobs:
           grep -o 'https://github.com/[^)]*' notes.md | head -5
           echo "链接总数：$(grep -o 'https://github.com/[^)]*' notes.md | wc -l)"
 
-      - name: 创建 Release
+      - name: 上传 Release 草稿
+        id: draft-release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: SMSATBOX v${{ needs.prepare.outputs.version }}
           body_path: notes.md
+          draft: true
+          prerelease: ${{ contains(needs.prepare.outputs.version, '-') }}
+          fail_on_unmatched_files: true
           files: |
             release/*.zip
             release/*.tar.gz
@@ -683,6 +730,18 @@ jobs:
             release/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 核对产物并发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft-release.outputs.id }}
+        run: |
+          export LC_ALL=C
+          ls -1 release | sort > expected-assets.txt
+          release_api="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          gh api "$release_api" --jq '.assets[] | select(.state == "uploaded") | .name' | sort > uploaded-assets.txt
+          diff -u expected-assets.txt uploaded-assets.txt
+          gh api --method PATCH "$release_api" -F draft=false --jq '.html_url'
 
       - name: 汇总
         run: |
